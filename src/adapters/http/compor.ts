@@ -236,6 +236,10 @@ import { criarRotaMetricas } from "./rotas/metricas.ts";
 import { criarRotasPropostas } from "./rotas/propostas.ts";
 import { criarRotasRotinas, type DepsRotasL7 } from "./rotas/rotinas.ts";
 import { criarRotasWebhook } from "./rotas/webhook.ts";
+import { criarRotasSlack } from "./rotas/slack.ts";
+import { criarClienteSlack } from "../slack/cliente.ts";
+import { criarRespostaNoSlack } from "../slack/responder.ts";
+import type { ClienteSlack } from "../../contracts/cliente-slack.ts";
 import { criarRotasSalas } from "./rotas/salas.ts";
 import { criarRotasSuaVez } from "./rotas/sua-vez.ts";
 import { rotasTrilha } from "./rotas/trilha.ts";
@@ -303,6 +307,8 @@ export type AtivarDriver = (id: IdDriver) => Promise<Inventario>;
 export type OpcoesCompor = {
   /** ADR-195 (Entrega 3): o teste da chave de um app conhecido antes de guardar. Ausente = a chamada real ao app. */
   testarChaveDoCofre?: TestarChave;
+  /** ADR-200: a Web API do Slack (o falso nos testes e no e2e). */
+  clienteSlack?: ClienteSlack;
   computador?: DriverComputador;
   db: Db;
   env: EnvApp;
@@ -473,6 +479,7 @@ export function comporApp(o: OpcoesCompor): App {
     chaves: criarChavesDoTenant({ mestra: escolherChaveMestra({ ...env, NOD_CREDENTIAL_KEY: env.NOD_CREDENTIAL_KEY ?? "chave-de-desenvolvimento-sem-valor" }) }),
     testar: o.testarChaveDoCofre ?? criarTestarChave(),
   };
+  const clienteSlack: ClienteSlack = o.clienteSlack ?? criarClienteSlack();
   let registryLigado: Registry | null = null;
   let inventarioInicial: Inventario | null = null;
   // medido em 2026-09-16 (e2e:haiku): GET inventario entre o listen e a sonda do boot cacheava 'ausente: servidor ainda
@@ -1025,6 +1032,7 @@ export function comporApp(o: OpcoesCompor): App {
    * por Mac no modo compartilhado), para a fila de todas ler o limite novo na hora; a tela recebe `inventario.mudou`.
    */
   const limitesTrocados = new Map<string, number>();
+  const responderNoSlack = criarRespostaNoSlack({ dentro, chaves: cofreEnvelope.chaves, cliente: clienteSlack, agora: relogio });
   const depsPonte: Parameters<typeof criarPonteInterna>[1] = {
     services,
     useCases,
@@ -1054,6 +1062,8 @@ export function comporApp(o: OpcoesCompor): App {
     },
     ...(o.redeMs !== undefined ? { redeMs: o.redeMs } : {}),
     fundoLinuxSoVermelha,
+    // ADR-200: a fala final do turno de uma conversa do Slack vai para a thread, depois do commit (uma vez só).
+    ...(compartilhado ? { depoisDoCommit: (escopo, p) => void responderNoSlack(escopo, p) } : {}),
     async depoisDeAssentar(d, { entrega, saida }) {
       const turno = saida.turno;
       if (!turno || saida.tardia) return [];
@@ -1841,6 +1851,12 @@ export function comporApp(o: OpcoesCompor): App {
     ...criarRotasRotinas(depsL7),
     // NOD-84 (ADR-139): a rota pública do webhook só no compartilhado — o nod local, no Mac, não é alcançável de fora.
     ...(compartilhado ? criarRotasWebhook({ ...depsL7, cifrar: (s) => cifrar(s, chave), decifrar: (s) => decifrar(s, chave) }) : []),
+    // ADR-200 (ADA-318): o bot no Slack. Os eventos só existem no compartilhado (D2); as rotas da dona existem nos dois
+    // modos para o local poder explicar o que fazer. Tudo atrás da flag canal.slack.
+    ...criarRotasSlack({
+      ...depsL7, chaves: cofreEnvelope.chaves, cliente: clienteSlack, ligadoPara: (escopo) => fonteFlags.avaliar(escopo)["canal.slack"] === true,
+      modo: compartilhado ? "compartilhado" : "local", urlPublica: env.NOD_URL_PUBLICA?.trim().replace(/\/$/, "") ?? "",
+    }),
     ...criarRotasSalas(depsL7),
     ...criarRotasSuaVez(dentro),
     ...criarRotasDecisoes({
