@@ -118,7 +118,8 @@ import { deveLembrar, htmlLembrete, jaFalou, marcarFalou } from "./telas/lembret
 import type { EstadoContaDto } from "../src/contracts/conta.ts";
 import { alternarTexto, versaoDosTextos } from "./lib/textos-abertos.ts";
 import { criarLeituraDeNovo } from "./lib/leitura-de-novo.ts";
-import { acaoDoErro, criarRegistroDeErros, detalhesDoErro, ehErroDeRede, erroDaAcao, erroDe as traduzirErro, erroParaRelatar, type ErroNaTela } from "./lib/erro-da-tela.ts";
+import { acaoDoErro, CODIGO_TELA_NAO_CARREGOU, criarRegistroDeErros, detalhesDoErro, ehErroDeRede, erroDaAcao, erroDe as traduzirErro, erroParaRelatar, type ErroNaTela } from "./lib/erro-da-tela.ts";
+import { criarRecargaDaTela, ehFalhaDeCarregarModulo, type TelaParaReabrir } from "./lib/modulo-da-tela.ts";
 import { criarSondaDeRede } from "./lib/sonda-de-rede.ts";
 import { criarReleituraAdiada } from "./lib/releitura-adiada.ts";
 import { CHECK_CODIGO_MS, tabelaComo } from "./lib/texto-formatado.ts";
@@ -1905,7 +1906,7 @@ function desenharCamadaOnboarding(): void {
     regiaoOnb?.toggleAttribute("hidden", true);
     if (!vista || carregandoOnboarding) return;
     carregandoOnboarding = true;
-    void import("./react/onboarding/regiao.tsx").then((m) => { moduloOnboarding = m; render(); }, (e: unknown) => { carregandoOnboarding = false; mostrarErro(e); });
+    void import("./react/onboarding/regiao.tsx").then((m) => { moduloOnboarding = m; render(); }, (e: unknown) => { carregandoOnboarding = false; falhouAoCarregarTela(e, { abrir: "nada" }); });
     return;
   }
   moduloOnboarding.desenharOnboarding(vista ? { vista, executar: executarNoOnboarding, copiar: copiarNoOnboarding, cartao: cartaoIaNoOnboarding } : null);
@@ -1949,7 +1950,7 @@ function desenharModalDoMarketplace(): void {
   if (!moduloMarketplace) {
     if (!modalDoMarketplace || carregandoMarketplace) return;
     carregandoMarketplace = true;
-    void import("./react/marketplace/regiao.tsx").then((m) => { moduloMarketplace = m; desenharModalDoMarketplace(); }, (e: unknown) => { carregandoMarketplace = false; modalDoMarketplace = null; mostrarErro(e); });
+    void import("./react/marketplace/regiao.tsx").then((m) => { moduloMarketplace = m; desenharModalDoMarketplace(); }, (e: unknown) => { carregandoMarketplace = false; modalDoMarketplace = null; falhouAoCarregarTela(e, { abrir: "marketplace" }); });
     return;
   }
   apiDoMarketplace ??= moduloMarketplace.criarApiReal({
@@ -2386,6 +2387,24 @@ function mostrarErro(e: unknown): void {
   const erro = erroDe(e);
   if (erro === null) return;
   dispatch({ tipo: "erro", erro: erroDaAcao(erro) });
+}
+
+/**
+ * NOD-506: a tela baixada sob demanda (Marketplace, onboarding) não veio. Quase sempre é a aba aberta antes de um deploy
+ * pedindo o chunk que o build novo apagou; o navegador guarda a falha e só recarregar traz a tela (web/lib/modulo-da-tela.ts).
+ * Com o nod respondendo, guarda o que reabrir e recarrega uma vez (o rascunho do campo sobrevive, web/lib/rascunhos.ts).
+ * Rede fora: o "Reconectando…" de sempre. Já recarregou há pouco, ou sem storage: o aviso com o botão Recarregar.
+ */
+const recargaDaTela = criarRecargaDaTela({
+  armazem: () => { try { return window.sessionStorage; } catch { return null; } },
+  recarregar: () => window.location.reload(),
+});
+function falhouAoCarregarTela(e: unknown, tela: TelaParaReabrir): void {
+  if (!ehFalhaDeCarregarModulo(e)) { mostrarErro(e); return; }
+  void sessaoApi.atual().then(
+    () => { if (!recargaDaTela.pedir(tela)) mostrarErro(e); },
+    (sonda: unknown) => mostrarErro(sonda instanceof ErroApi && ehErroDeRede(erroDe(sonda)) ? sonda : e),
+  );
 }
 
 /**
@@ -3675,9 +3694,11 @@ function htmlDoErro(e: ErroNaTela): string {
   const nod = e.codigo === "erro_da_tela" ? (estado.frota?.agentes ?? []).find((a) => a.papel === "nod" && a.ownerId === estado.sessao?.pessoaId) : undefined;
   const relatar = nod ? botao("abrir-conversa", "Relatar", { classe: "sm erro-relatar", dados: { conversa: nod.conversaId, agente: nod.id } }) : "";
   const ajustes = e.codigo === CODIGO_DITADO_MICROFONE && window.nodDesktop !== undefined && podeAbrirAjustesDoMicrofone() ? ` ${botaoAjustesDoMicrofone("sm")}` : "";
+  // NOD-506: a tela que não carregou volta recarregando a página; o botão faz isso no lugar do "Relatar".
+  const recarregar = e.codigo === CODIGO_TELA_NAO_CARREGOU ? botao("recarregar-pagina", "Recarregar", { classe: "sm erro-relatar" }) : "";
   // Validação de 2026-11-16: o aviso compacto (casca.css) — ícone, a frase, Relatar, Detalhes e o × de ícone — no lugar
   // da faixa vermelha de ponta a ponta; some sozinho em 8 s (sumirErroDaAcao).
-  return `<div class="erro" role="alert">${IC_ERRO}<span class="erro-txt">${esc(e.mensagem)}</span>${relatar}${ajustes}${detalhes}<button type="button" class="erro-fechar" data-act="fechar-erro" aria-label="Fechar o aviso">${IC_FECHAR_ERRO}</button></div>`;
+  return `<div class="erro" role="alert">${IC_ERRO}<span class="erro-txt">${esc(e.mensagem)}</span>${relatar}${recarregar}${ajustes}${detalhes}<button type="button" class="erro-fechar" data-act="fechar-erro" aria-label="Fechar o aviso">${IC_FECHAR_ERRO}</button></div>`;
 }
 
 const IC_ERRO = '<svg class="erro-ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><path d="M12 16h.01"/></svg>';
@@ -5159,6 +5180,8 @@ async function iniciarSessao(escopo: Escopo): Promise<void> {
   // #195: a task que estava aberta antes de recarregar volta aberta.
   const task = taskLembrada();
   if (task) navegar(task);
+  // NOD-506: a página recarregou para trazer o Marketplace que não tinha carregado; ele abre de novo.
+  if (recargaDaTela.consumir()?.abrir === "marketplace") abrirMarketplace();
 }
 
 /**
@@ -9735,6 +9758,7 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
   "ir-memoria": (el) => abrirNivel(el.dataset.id ?? "", { tipo: "memoria", ...(el.dataset.aba === "historico" ? { aba: "historico" as const } : {}) }),
   ...acoesDaMemoria,
   "fechar-erro": () => dispatch({ tipo: "erro", erro: null }),
+  "recarregar-pagina": () => window.location.reload(),
   // Sem agir(): no navegador, o pedido de permissão precisa sair direto do clique.
   "alternar-avisos": () => canalAvisos.alternar(),
   // NOD-115: o redesenho vem do aoMudar do canal, quando a ponte devolve as preferências. A seção é refeita: quem
