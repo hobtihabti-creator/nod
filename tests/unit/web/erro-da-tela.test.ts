@@ -8,7 +8,9 @@ describe("erroDe (NOD-215)", () => {
   it("TypeError vira erro_da_tela com frase de erro interno, nunca 'conexão', e é registrado", () => {
     const registrar = vi.fn();
     const erro = erroDe(new TypeError("Cannot read properties of undefined (reading 'x')"), registrar, "conversa");
-    expect(erro).toEqual({ codigo: "erro_da_tela", mensagem: FRASE_ERRO_DA_TELA, rota: "conversa" });
+    // NOD-506: `excecao` (nome + 1º quadro) vai junto para "Detalhes"; a mensagem da exceção nunca.
+    expect(erro).toEqual({ codigo: "erro_da_tela", mensagem: FRASE_ERRO_DA_TELA, rota: "conversa", excecao: expect.stringMatching(/^TypeError at /) });
+    expect(erro!.excecao).not.toMatch(/Cannot read/);
     expect(erro!.mensagem).not.toMatch(/conex/i);
     expect(erro!.mensagem).not.toMatch(/Cannot read/);
     expect(registrar).toHaveBeenCalledTimes(1);

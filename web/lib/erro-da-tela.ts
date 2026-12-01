@@ -1,4 +1,5 @@
 import { ErroApi, ehAbort } from "./erro-api.ts";
+import { ehFalhaDeCarregarModulo } from "./modulo-da-tela.ts";
 import { ehCodigoDeRede } from "./tentar-de-novo.ts";
 
 /**
@@ -14,10 +15,22 @@ export type ErroNaTela = {
   rota?: string | null;
   /** Só em `acao_nao_concluida`: a falha de rede que derrubou a ação (sem_internet | servidor_indisponivel). */
   causa?: string | null;
+  /**
+   * NOD-506: só nos erros da própria web (`erro_da_tela`, `tela_nao_carregou`): o nome da exceção e o primeiro quadro da
+   * pilha, limpos por `registroDe` (sem a mensagem, sem query). O registro vai só ao console; em "Detalhes" ele chega ao
+   * print que a pessoa manda, e o bug se acha sem a pilha do navegador dela.
+   */
+  excecao?: string | null;
 };
 
 /** Exceção da própria web (TypeError etc.): é bug nosso, não a conexão da pessoa. */
 export const FRASE_ERRO_DA_TELA = "Algo deu errado nesta tela. Relate o problema para a gente corrigir.";
+/**
+ * NOD-506: a tela baixada sob demanda não veio (o nod foi atualizado depois que a página abriu, ou a rede caiu no meio).
+ * Não é bug para relatar: recarregar a página resolve, e o aviso traz o botão Recarregar.
+ */
+export const CODIGO_TELA_NAO_CARREGOU = "tela_nao_carregou";
+export const FRASE_TELA_NAO_CARREGOU = "Esta tela não carregou. Recarregue a página para abrir.";
 /**
  * Revisão NOD-215: a AÇÃO da pessoa que caiu por rede e não vai mais ser repetida (mutação sem chave, ou a que esgotou as
  * tentativas). Não é o "Reconectando…" que some sozinho: ninguém vai refazê-la, e a resposta perdida não prova que ela
@@ -112,7 +125,10 @@ export function erroDe(e: unknown, registrar: (e: unknown, rota: string | null) 
   if (e instanceof ErroApi) return { codigo: e.codigo, mensagem: e.message, correlationId: e.correlationId, status: e.status, rota: e.rota };
   if (ehAbort(e)) return null;
   registrar(e, rotaDaTela);
-  return { codigo: "erro_da_tela", mensagem: FRASE_ERRO_DA_TELA, rota: rotaDaTela };
+  const r = registroDe(e, rotaDaTela);
+  const excecao = r.origem ? `${r.nome} ${r.origem}` : r.nome;
+  if (ehFalhaDeCarregarModulo(e)) return { codigo: CODIGO_TELA_NAO_CARREGOU, mensagem: FRASE_TELA_NAO_CARREGOU, rota: rotaDaTela, excecao };
+  return { codigo: "erro_da_tela", mensagem: FRASE_ERRO_DA_TELA, rota: rotaDaTela, excecao };
 }
 
 /**
@@ -141,5 +157,6 @@ export function detalhesDoErro(erro: ErroNaTela): string {
   if (erro.rota) partes.push(`rota: ${erro.rota}`);
   if (typeof erro.status === "number") partes.push(`status: ${erro.status === 0 ? "sem resposta" : erro.status}`);
   if (erro.correlationId) partes.push(`correlation_id: ${erro.correlationId}`);
+  if (erro.excecao) partes.push(`exceção: ${erro.excecao}`);
   return partes.join(" · ");
 }
