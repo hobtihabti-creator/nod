@@ -1,0 +1,9 @@
+import { estadoInicial, type Estado } from "../../web/estado/reducer.ts";
+import type { Conector } from "../../src/contracts/conector.ts";
+export const sessao = { tenantId: "t-logo", pessoaId: "p-logo" };
+export const marketplace = ["slack", "notion", "microsoft-teams"].map((slug) => ({ slug, nome: slug, descricao: "", categoria: "", logo: `https://example.com/${slug}.svg` }));
+export const contas = [["slack", "Slack"], ["notion--pessoal", "Notion (Pessoal)"], ["slack--trabalho", "Slack (Trabalho)"]] as const;
+const conectores: Conector[] = contas.map(([slug, nome]) => ({ ...sessao, ownerId: sessao.pessoaId, id: slug, slug, nome, visibility: "privado", transporte: "http", comando: null, args: [], url: "https://example.com", env: {}, declaracao: "nao-toca", habilitado: true, catalogo: [{ nome: "ler", descricao: "Consultar", schema: {}, readOnlyHint: true, grupo: "ler" }], sondadoEm: 0, ultimaFalha: null, criadoEm: 0 }));
+const bot: NonNullable<Estado["frota"]>["agentes"][number] = { tenantId: sessao.tenantId, id: "bot-logo", ownerId: sessao.pessoaId, visibility: "privado", nome: "Bot de teste", titulo: "", descricao: "", dono: "pessoa", forma: "shape-square", cor: "c-purple", fixado: false, oculto: false, confirmado: true, modelo: "auto", harness: "auto", esforco: null, duplicadoDe: null, criadoEm: 0, conversaId: "conversa-logo", descricaoEstado: "", computadorForaDoAr: null, ultimaMensagem: null };
+export const estadoLogos: Estado = { ...estadoInicial, sessao, marketplace, conectores, tela: { tipo: "conversa", agenteId: bot.id, conversaId: bot.conversaId }, gaveta: { agenteId: bot.id, nivel: { tipo: "ajustes" } }, frota: { agentes: [bot], inventario: { estado: "pronto", versao: "teste", em: 0 }, negacoes: [] }, concessoes: { [bot.id]: conectores.map((c) => ({ tenantId: sessao.tenantId, id: `g-${c.id}`, ownerId: sessao.pessoaId, agenteId: bot.id, conectorId: c.id, capacidade: "ler", mensagemId: "m", criadoEm: 0 })) } };
+

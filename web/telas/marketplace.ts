@@ -5,6 +5,7 @@ import { botao, esc, iconeAgente } from "../lib/render.ts";
 import { avisoErro } from "../lib/card-proposta.ts";
 import { haQuanto } from "../lib/relogio.ts";
 import { ICONE } from "../lib/icones.ts";
+import { separarChave } from "../react/marketplace/contas.ts";
 import { voltaDaTela } from "../lib/volta.ts";
 import { cartaoCanvas, gavetaCanvas, SLUG_CANVAS } from "./marketplace-canvas.ts";
 import { barraDeLote, caixaDoBot, linhaDoPadrao, seguePadrao } from "./acessos-do-app.ts";
@@ -33,9 +34,11 @@ export function logoApp(ctx: Pick<Estado, "marketplace"> & Partial<Pick<Estado, 
 
 /** A URL do logo do app (a da marca guardada aqui ou a que o servidor busca no provedor), ou null: fica a inicial. */
 export function fonteDoLogo(ctx: Pick<Estado, "marketplace"> & Partial<Pick<Estado, "sessao">>, slug: string): string | null {
+  // ADR-196: a marca pertence ao app; a conta continua identificando acessos e roteamento.
+  const app = separarChave(slug)?.app ?? slug;
   const tenant = ctx.sessao?.tenantId;
-  if (LOGOS_OFICIAIS.has(slug)) return `/logos/${slug}.svg`;
-  return tenant && ctx.marketplace.some((a) => a.slug === slug && a.logo) ? `/api/t/${encodeURIComponent(tenant)}/marketplace/${encodeURIComponent(slug)}/logo` : null;
+  if (LOGOS_OFICIAIS.has(app)) return `/logos/${app}.svg`;
+  return tenant && ctx.marketplace.some((a) => a.slug === app && a.logo) ? `/api/t/${encodeURIComponent(tenant)}/marketplace/${encodeURIComponent(app)}/logo` : null;
 }
 
 /**
