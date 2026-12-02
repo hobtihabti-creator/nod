@@ -1,3 +1,4 @@
+import { portao } from "../../helpers/portao.ts";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
@@ -8,8 +9,10 @@ import { criarCodexCliDriver } from "../../../src/adapters/executor/drivers/code
 import { planoHarness } from "../../helpers/plano-harness.ts";
 import { PRAZO_TESTE_FALSO_MS, prazoSondaDoTeste } from "../../helpers/prazo-falso.ts";
 
-for (const harness of ["claude-cli", "codex-cli"] as const) {
-  it(`${harness}: primeira e segunda falas chegam antes de liberar conclusão`, async () => {
+for (const modo of ["claude-cli", "codex-cli", "codex-exec"] as const) {
+  const harness = modo === "codex-exec" ? "codex-cli" : modo;
+  for (const fim of ["sucesso", "erro", "parar"] as const) {
+  it(`${modo} (${fim}): primeira e segunda falas chegam antes de liberar conclusão`, async () => {
     const dir = await mkdtemp(join(tmpdir(), "nod-progressivo-"));
     const bin = join(dir, "ia");
     const fixture = new URL(`../../fixtures/${harness === "claude-cli" ? "claude" : "codex"}-falso.mjs`, import.meta.url).href;
@@ -17,9 +20,9 @@ for (const harness of ["claude-cli", "codex-cli"] as const) {
     await chmod(bin, 0o700);
     const lig = { urlNod: "http://127.0.0.1:8888", proxyPath: fileURLToPath(new URL("../../../src/adapters/mcp-proxy/proxy.ts", import.meta.url)), prazoSondaMs: prazoSondaDoTeste() };
     const driver = harness === "claude-cli" ? criarClaudeCliDriver(lig) : criarCodexCliDriver(lig);
-    const instance = await driver.create({ bin, bins: { [harness]: bin }, env: { HOME: dir, PATH: process.env.PATH ?? "", TESTE_NOD_FALAS: dir }, cwdBase: join(dir, "turnos") });
+    const instance = await driver.create({ bin, bins: { [harness]: bin }, env: { HOME: dir, PATH: process.env.PATH ?? "", TESTE_NOD_FALAS: dir, TESTE_NOD_FALHAR: fim === "erro" ? "1" : "", ...(modo === "codex-exec" ? { TESTE_NOD_SEM_APP_SERVER: "1" } : {}) }, cwdBase: join(dir, "turnos") });
     const adapter = instance.adapter(planoHarness({ texto: "[[falas-progressivas]]", modelo: harness === "claude-cli" ? "sonnet" : "gpt-5.6-sol" }));
-    const portas = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const portas = [portao(), portao()];
     const falas: string[] = [];
     let terminou = false;
     const rodada = adapter.rodarTurno({
@@ -40,10 +43,11 @@ for (const harness of ["claude-cli", "codex-cli"] as const) {
       await Promise.race([portas[1]!.promise, rodada.then(() => { throw new Error("encerrou antes da segunda barreira"); })]);
       expect(terminou).toBe(false);
       expect(falas).toEqual(["Encontrei duas opções.", "A segunda chega amanhã."]);
-      await writeFile(join(dir, "1"), "");
+      if (fim === "parar") await adapter.interromper();
+      else await writeFile(join(dir, "1"), "");
       const resultado = await rodada;
-      expect(resultado.desfecho).toBe("sucesso");
-      expect(falas).toEqual(["Encontrei duas opções.", "A segunda chega amanhã.", "Consulta concluída."]);
+      expect(resultado.desfecho).toBe(fim === "sucesso" ? "sucesso" : fim === "erro" ? "falha" : "interrompido");
+      expect(falas).toEqual(["Encontrei duas opções.", "A segunda chega amanhã.", ...(fim === "sucesso" ? ["Consulta concluída."] : [])]);
       expect(resultado.texto).toBe("");
     } finally {
       await adapter.interromper();
@@ -51,4 +55,6 @@ for (const harness of ["claude-cli", "codex-cli"] as const) {
       await rm(dir, { recursive: true, force: true });
     }
   }, PRAZO_TESTE_FALSO_MS);
+}
+
 }

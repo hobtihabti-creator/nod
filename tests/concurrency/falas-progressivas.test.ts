@@ -1,3 +1,4 @@
+import { portao } from "../helpers/portao.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import { criarFalaDoMeio } from "../../src/domain/mensagem-no-meio.ts";
 import { criarFalaPorBloco } from "../../src/domain/fala-por-bloco.ts";
 import { classificarResultado } from "../../src/domain/stream-json.ts";
 import type { EventoStream } from "../../src/contracts/turno.ts";
-import type { RespostaMutacao } from "../../src/contracts/api.ts";
+import type { ConversaDto, RespostaMutacao } from "../../src/contracts/api.ts";
 import { describeIntegracao } from "../helpers/integracao.ts";
 import { servidorCompleto, type ServidorCompleto } from "../helpers/servidor-completo.ts";
 import { limparPessoaE2E } from "./limpeza-e2e.ts";
@@ -26,13 +27,14 @@ descrever("falas progressivas: persistência, eventos e Chrome reais", () => {
   let cdp: Cdp;
   let dir: string;
   let bot: { agente: { id: string }; conversa: { id: string } };
-  const portoes = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
-  const chegou = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  let portoes = [portao(), portao()];
+  let chegou = [portao(), portao()];
   const tempos: number[] = [];
+  let inicio = Date.now();
   const esperar = async (expr: string) => srv.esperar(() => avaliar<boolean>(cdp, `!!(${expr})`), { nome: expr, timeoutMs: 20000 });
   const texto = () => avaliar<string>(cdp, "document.querySelector('#timeline')?.innerText ?? ''");
   async function legenda(etapa: string) {
-    await avaliar(cdp, `(() => { let e=document.getElementById('prova-falas'); if(!e){e=document.createElement('div');e.id='prova-falas';e.style='position:fixed;top:4px;left:4px;z-index:999999;padding:12px;background:var(--surface-raised);color:var(--ink);border:1px solid var(--ink-3)';document.body.append(e);}e.textContent=${JSON.stringify(`XUM-35 · Mostrar mensagens enquanto o bot trabalha · ${process.env.FALAS_PR ?? "PR em preparação"} · ${antes ? "ANTES" : "DEPOIS"} · ${etapa}`)};})()`);
+    await avaliar(cdp, `(() => { let e=document.getElementById('prova-falas'); if(!e){e=document.createElement('div');e.id='prova-falas';e.style='position:fixed;top:4px;left:4px;z-index:999999;padding:12px;background:var(--surface-raised);color:var(--ink);border:1px solid var(--ink-3)';document.body.append(e);}e.textContent=${JSON.stringify(`XUM-35 · Mostrar mensagens enquanto o bot trabalha · ${process.env.FALAS_PR ?? "PR em preparação"} · ${antes ? "ANTES" : "DEPOIS"} · ${etapa} · ${((Date.now() - inicio) / 1000).toFixed(1)} s`)};})()`);
   }
   async function abrir() {
     await cdp.enviar("Page.navigate", { url: srv.url });
@@ -48,8 +50,11 @@ descrever("falas progressivas: persistência, eventos e Chrome reais", () => {
         const instance = await catcher.create(cfg);
         return { ...instance, adapter(plano) {
           if (!plano.entrada.texto.includes("Compare as opções")) return instance.adapter(plano);
+          const barreiras = portoes;
+          const avisos = chegou;
+          let interrompido = false;
           return {
-            async interromper() { for (const p of portoes) p.resolve(); },
+            async interromper() { interrompido = true; for (const p of barreiras) p.resolve(); },
             async rodarTurno(sinks) {
               const meio = criarFalaDoMeio();
               const porBloco = criarFalaPorBloco(meio);
@@ -66,8 +71,11 @@ descrever("falas progressivas: persistência, eventos e Chrome reais", () => {
                 emitir({ tipo: "texto_bloco", texto: fala });
                 if (i < 2) {
                   emitir({ tipo: "tool_use", id: `consulta-${i}`, nome: "consultar", input: {} });
-                  chegou[i]!.resolve();
-                  await portoes[i]!.promise;
+                  avisos[i]!.resolve();
+                  await barreiras[i]!.promise;
+                  if (interrompido || plano.entrada.texto.includes("erro controlado")) {
+                    return classificarResultado({ eventos, exitCode: 1, signal: interrompido ? "SIGTERM" : null, stderr: "", falaDoMeio: meio, interrompidoPeloDriver: interrompido });
+                  }
                   emitir({ tipo: "tool_result", toolUseId: `consulta-${i}`, isError: false, texto: "ok" });
                 }
               }
@@ -90,10 +98,10 @@ descrever("falas progressivas: persistência, eventos e Chrome reais", () => {
       cdp.ouvir("Page.screencastFrame", (f) => {
         const n = tempos.length;
         tempos.push(Number((f.metadata as { timestamp: number }).timestamp));
-        writeFileSync(join(pasta, `${String(n).padStart(6, "0")}.jpg`), Buffer.from(String(f.data), "base64"));
+        writeFileSync(join(pasta, `${String(n).padStart(6, "0")}.png`), Buffer.from(String(f.data), "base64"));
         void cdp.enviar("Page.screencastFrameAck", { sessionId: f.sessionId });
       });
-      await cdp.enviar("Page.startScreencast", { format: "jpeg", quality: 85 });
+      await cdp.enviar("Page.startScreencast", { format: "png" });
     }
     await abrir();
   }, 120000);
@@ -109,6 +117,7 @@ descrever("falas progressivas: persistência, eventos e Chrome reais", () => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   }, 30000);
   it("publica antes do fim, mantém atividade e recarrega sem duplicação", async () => {
+    inicio = Date.now();
     await legenda("App real; executor de teste com barreiras"); await pausaVideo();
     const r = await srv.json<RespostaMutacao>("POST", `conversas/${bot.conversa.id}/mensagens`, { texto: "Compare as opções de entrega." });
     await chegou[0]!.promise;
@@ -118,12 +127,14 @@ descrever("falas progressivas: persistência, eventos e Chrome reais", () => {
     const turno = () => srv.json<{ turno: { estado: string } }>("GET", `turnos/${r.ids.turno}`);
     expect((await turno()).turno.estado).toBe("despachando");
     if (!antes) expect(await texto()).toContain(falas[0]);
+    else expect(await texto()).not.toContain(falas[0]);
     portoes[0]!.resolve();
     await chegou[1]!.promise;
     await legenda("Segunda fala emitida; conclusão ainda bloqueada");
     if (!antes) await esperar(`document.querySelector('#timeline')?.innerText.includes(${JSON.stringify(falas[1])})`);
     await pausaVideo();
     expect((await turno()).turno.estado).toBe("despachando");
+    if (antes) expect(await texto()).not.toContain(falas[1]);
     if (!antes) {
       await abrir();
       await esperar(`document.querySelector('#timeline')?.innerText.includes(${JSON.stringify(falas[1])})`);
@@ -139,4 +150,22 @@ descrever("falas progressivas: persistência, eventos e Chrome reais", () => {
     await legenda("Turno concluído"); await pausaVideo();
     if (!antes) for (const fala of falas) expect((await texto()).split(fala).length - 1).toBe(1);
   }, 60000);
+  if (!pasta) for (const fim of ["erro controlado", "parar"]) {
+    it(`preserva a fala gravada quando termina por ${fim}`, async () => {
+      portoes = [portao(), portao()]; chegou = [portao(), portao()];
+      const r = await srv.json<RespostaMutacao>("POST", `conversas/${bot.conversa.id}/mensagens`, { texto: `Compare as opções: ${fim}` });
+      await chegou[0]!.promise;
+      const ler = () => srv.json<ConversaDto>("GET", `conversas/${bot.conversa.id}/mensagens`);
+      await srv.esperar(async () => (await ler()).mensagens.some((m) => m.turnoId === r.ids.turno && m.texto === falas[0]), { nome: "primeira fala persistida" });
+      if (fim === "parar") await srv.json("POST", `conversas/${bot.conversa.id}/parar`, {});
+      else portoes[0]!.resolve();
+      await srv.esperar(async () => (await srv.json<{ turno: { estado: string } }>("GET", `turnos/${r.ids.turno}`)).turno.estado === "interrompido", { nome: "turno interrompido" });
+      const mensagens = (await ler()).mensagens.filter((m) => m.turnoId === r.ids.turno);
+      expect(mensagens.filter((m) => m.texto === falas[0])).toHaveLength(1);
+      expect(mensagens.some((m) => m.texto === falas[1] || m.texto === falas[2])).toBe(false);
+      await abrir();
+      await esperar(`document.querySelector('#timeline')?.innerText.includes(${JSON.stringify(falas[0])})`);
+    }, 30000);
+  }
+
 });

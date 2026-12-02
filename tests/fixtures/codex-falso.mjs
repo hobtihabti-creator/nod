@@ -61,6 +61,21 @@ else {
   const registro = { args, env: process.env, cwd: process.cwd(), arquivos: readdirSync(process.cwd()), proxy: readFileSync(arquivo, "utf8"), modo: statSync(arquivo).mode & 0o777 };
   if (process.env.TESTE_NOD_REGISTRO) writeFileSync(process.env.TESTE_NOD_REGISTRO, JSON.stringify(registro));
   emit({ type: "thread.started", thread_id: "sessao-codex" });
+  if (prompt.includes("[[falas-progressivas]]")) {
+    for (const [i, text] of ["Encontrei duas opções.", "A segunda chega amanhã."].entries()) {
+      emit({ type: "item.completed", item: { type: "agent_message", text } });
+      emit({ type: "item.started", item: { id: `pausa-${i}`, type: "mcp_tool_call", server: "nod", tool: `pausa-${i}` } });
+      await esperarFala(`${process.env.TESTE_NOD_FALAS}/${i}`);
+      emit({ type: "item.completed", item: { id: `pausa-${i}`, type: "mcp_tool_call", server: "nod", tool: `pausa-${i}` } });
+    }
+    if (process.env.TESTE_NOD_FALHAR) {
+      emit({ type: "turn.failed", error: { message: "Internal provider failure" } });
+      process.exit(1);
+    }
+    emit({ type: "item.completed", item: { type: "agent_message", text: "Consulta concluída." } });
+    emit({ type: "turn.completed", usage: { input_tokens: 3, output_tokens: 3 } });
+    process.exit(0);
+  }
   // "esperar" imita um turno que não acaba sozinho: o teste sempre o encerra por interromper()/SIGTERM. Os 20 s só
   // garantem que o processo não fica órfão se o teste morrer antes; nenhuma asserção depende deles.
   if (prompt === "esperar") await new Promise((r) => setTimeout(r, 20_000));
@@ -262,6 +277,7 @@ async function appServer() {
         await falar(threadId, turnId, [text]);
         await ferramenta(threadId, turnId, `pausa-${i}`, esperarFala(`${process.env.TESTE_NOD_FALAS}/${i}`));
       }
+      if (process.env.TESTE_NOD_FALHAR) return concluir(threadId, turnId, "failed");
       await falar(threadId, turnId, ["Consulta concluída."]);
       return concluir(threadId, turnId, "completed");
     }

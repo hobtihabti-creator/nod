@@ -57,6 +57,10 @@ if (process.env.NOD_FALSO_CENARIO === "falas-progressivas") {
     await esperarFala(`${process.env.TESTE_NOD_FALAS}/${i}`);
     out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `pausa-${i}`, content: "ok" }] } });
   }
+  if (process.env.TESTE_NOD_FALHAR) {
+    out({ type: "result", subtype: "error_during_execution", is_error: true, result: "Internal provider failure", usage: {} });
+    process.exit(1);
+  }
   out({ type: "assistant", message: { content: [{ type: "text", text: "Consulta concluída." }] } });
   out({ type: "result", subtype: "success", is_error: false, result: "Consulta concluída.", session_id: "sessao-progressiva", usage: {}, total_cost_usd: 0 });
   process.stdin.resume();

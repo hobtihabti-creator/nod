@@ -64,3 +64,16 @@ describe("fala por bloco", () => {
     expect(rodar([bloco("  "), bloco("Fim."), result("Fim.")]).falas).toEqual(["Fim."]);
   });
 });
+
+it("o result que reúne dois blocos já publicados não repete a mensagem inteira", () => {
+  const eventos = [bloco("Primeiro."), bloco("Segundo."), result("Primeiro.\n\nSegundo.")];
+  const { meio, falas } = rodar(eventos);
+  expect(falas).toEqual(["Primeiro.", "Segundo."]);
+  expect(classificarResultado({ eventos, exitCode: 0, signal: null, stderr: "", falaDoMeio: meio }).texto).toBe("");
+});
+
+it.each([false, true])("delta parcial de bloco já publicado não reaparece (result=%s)", (comResult) => {
+  const eventos: EventoStream[] = [{ tipo: "delta", texto: "Encontrei" }, bloco("Encontrei duas opções."), ...(comResult ? [result("Encontrei duas opções.")] : [])];
+  const { meio } = rodar(eventos);
+  expect(classificarResultado({ eventos, exitCode: comResult ? 0 : 1, signal: null, stderr: "", falaDoMeio: meio }).texto).toBe("");
+});
