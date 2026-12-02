@@ -8,7 +8,7 @@ import { classificarResultado, classificarSessao, NARRACAO_MAX_CHARS } from "../
 const bloco = (texto: string): EventoStream => ({ tipo: "texto_bloco", texto });
 const ferramenta = (id: string): EventoStream => ({ tipo: "tool_use", id, nome: "Bash", input: {} });
 const retorno = (id: string): EventoStream => ({ tipo: "tool_result", toolUseId: id, isError: false, texto: "ok" });
-const result = (texto: string): EventoStream => ({ tipo: "result", sucesso: true, subtype: "success", sessaoCli: "s", texto, custoUsd: 0, tokens: { entrada: 0, saida: 0, cacheLeitura: 0, cacheCriacao: 0 }, numTurnos: 1, negacoesPermissao: [], erroCru: null });
+const result = (texto: string): Extract<EventoStream, { tipo: "result" }> => ({ tipo: "result", sucesso: true, subtype: "success", sessaoCli: "s", texto, custoUsd: 0, tokens: { entrada: 0, saida: 0, cacheLeitura: 0, cacheCriacao: 0 }, numTurnos: 1, negacoesPermissao: [], erroCru: null });
 const relatorio = "R".repeat(NARRACAO_MAX_CHARS + 1);
 
 function rodar(eventos: EventoStream[]) {
