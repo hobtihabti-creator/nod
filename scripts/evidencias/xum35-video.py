@@ -20,7 +20,7 @@ for indice in sorted(raiz.glob('*/quadros.json')):
         if imagem.suffix != '.png':
             raise ValueError('Use PNG; JPEG do screencast apresentou corrupção neste Chrome')
         linhas.append("file '" + str(imagem).replace("'", "'\\''") + "'")
-        duracao = (quadros[i + 1]['em'] - quadro['em']) / 1000 if i + 1 < len(quadros) else 1
+        duracao = (quadros[i + 1]['em'] - quadro['em']) / 1000 if i + 1 < len(quadros) else 3
         linhas.append(f'duration {max(duracao, 0.001):.3f}')
     linhas.append(linhas[-2])
     lista = indice.parent / 'video.ffconcat'
@@ -33,4 +33,4 @@ for indice in sorted(raiz.glob('*/quadros.json')):
     subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0',
                     '-i', str(lista), '-vf', filtro, '-c:v', 'libx264', '-preset', 'fast', '-crf', '25',
                     '-threads', '2', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(saida)], check=True)
-    print(f'{saida.name}: {len(quadros)} capturas, {quadros[-1]["em"] - quadros[0]["em"]} ms + 1s final')
+    print(f'{saida.name}: {len(quadros)} capturas, {quadros[-1]["em"] - quadros[0]["em"]} ms + 3s final')

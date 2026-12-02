@@ -23,3 +23,7 @@ Validações locais: testes dos arquivos afetados, contratos dos drivers, açõe
 ## Limites
 
 Não houve inferência Claude/GPT real nesta prova. A gravação cobre conversa no desktop; task, scroll e isolamento têm provas automatizadas, sem vídeo dedicado. Reconexão foi exercitada por reload (novo SSE), não por queda prolongada de rede. Não foi feita revisão independente por outro agente. PR permanece draft, sem CI de lançamento, merge ou deploy; entrega para avaliação humana em Evidência.
+
+## Ampliação solicitada
+
+A matriz de jornadas distintas, ferramentas reais, navegador local e evidência adicional está no [relatório ampliado](ampliacao/README.md). As contagens e limites acima descrevem a rodada original.
