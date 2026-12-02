@@ -1,0 +1,11 @@
+# XUM-31 — liberação de Quadro e Canvas
+
+O vídeo `rollout.mp4` foi capturado no app real, com banco descartável e uma pessoa comum fora das listas. Mostra a conversa sem as páginas antes, o quadro depois da liberação e a interface do Canvas. A ativação pessoal foi feita pela API real de preferências, com Modo dev desligado. A gravação não prova o clique no switch dos Ajustes nem o conteúdo renderizado dentro do iframe: o protótipo aparece branco. O teste unitário cobre a visibilidade do switch sem Modo dev; a API cobre a publicação e leitura do conteúdo. Os 36 quadros da gravação foram extraídos/conferidos.
+
+Causa: padrão `admins` de NOD_QUADROS e NOD_QUADROS_N, default restritivo no deploy e switch da UI oculto sem Modo dev. Não há gate próprio de rollout do Canvas: sua página segue o experimento Quadro. Instalação, nível por bot, sessão, RLS, membros, origens de importação e tenants da sincronização GitHub permanecem intactos.
+
+Provas locais: 173 testes de integração (6 arquivos), 32 unitários e 1 teste de API/app real passaram; typecheck e lint passaram. Repor o código anterior fez 4 testes falharem, confirmando regressões de flags e UI. Revisão independente única: confirmou o gate modoDev, corrigido; zero novos bloqueantes/altos/médios; 67 testes focados verdes (há sobreposição com os 32). Sem fan-out nem segunda opinião adversarial. O teste HTTP prova 403 antes, sucesso depois, 401 sem sessão e 404 para pessoa diferente; a integração prova que leitura/escrita cruzada não altera os dados.
+
+Cronologia UTC de 2026-12-02: início 18:11, PR draft e revisão 18:17, fim da revisão 18:19, QA real verde 18:22, typecheck final verde 18:23. Uma rodada independente de revisão; QA local com ajustes do teste (403 antes de ligar a preferência da segunda pessoa; o cabeçalho do Canvas mostra a issue, não o título). Merge/deploy desta frente: não realizados.
+
+A atualização de status no quadro enfileirou trabalho duplicado; a tentativa de cancelar foi recusada. O trabalho paralelo abriu o PR #457, já vinculado ao card. O PR #456 desta frente foi encerrado em favor do #457, com estes testes/evidências disponíveis no branch `frente/xum31-quadro-canvas`. A produção consultada ainda estava no SHA 4d7e2634a, deploy verde e /api/saude ok; esta liberação ainda não estava comprovada em produção.
