@@ -46,6 +46,31 @@ if (args.includes("--help") && process.env.NOD_FALSO_HELP) {
   process.exit(0);
 }
 
+// XUM-35: portões HTTP abertos pelo teste, nunca por tempo.
+if (process.env.TESTE_NOD_FALAS_URL) {
+  const out = (v) => process.stdout.write(`${JSON.stringify(v)}\n`);
+  const sid = valor("--session-id") ?? "sessao-falas";
+  process.stdin.once("data", async () => {
+    out({ type: "system", subtype: "init", session_id: sid, tools: ["Bash"], model: "claude-sonnet-4-6", apiKeySource: "none" });
+    out({ type: "assistant", message: { content: [{ type: "thinking", thinking: "SEGREDO_INTERNO" }] } });
+    for (const [i, text] of ["Primeira mensagem pronta.", "Segunda mensagem pronta.", "Trabalho concluído."].entries()) {
+      out({ type: "assistant", message: { content: [{ type: "text", text }] } });
+      if (i < 2) {
+        out({ type: "assistant", message: { content: [{ type: "tool_use", id: `t${i}`, name: "Bash", input: { command: "verificar" } }] } });
+        const resposta = await globalThis.fetch(`${process.env.TESTE_NOD_FALAS_URL}/${i}`);
+        if (await resposta.text() === "falhar") {
+          out({ type: "result", subtype: "error_during_execution", is_error: true, session_id: sid, result: "erro simulado", usage: {}, permission_denials: [] });
+          return;
+        }
+        out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: `t${i}`, content: "ok" }] } });
+      }
+    }
+    out({ type: "result", subtype: "success", is_error: false, session_id: sid, result: "Trabalho concluído.", total_cost_usd: 0, num_turns: 1, usage: {}, permission_denials: [] });
+  });
+  process.stdin.on("end", () => process.exit(0));
+  await new Promise(() => {});
+}
+
 // ADR-072, laço de voz. Imita o que a sonda mediu em 2026-10-04 no 2.1.289: cada volta abre com um `init`; com
 // `--replay-user-messages` o CLI ecoa a mensagem (com o `uuid` dela) no momento em que a lê; uma mensagem escrita com
 // o TEXTO saindo espera o `result` e abre outra volta; escrita com uma FERRAMENTA rodando, é lida na mesma volta, logo

@@ -238,6 +238,18 @@ async function appServer() {
     }
     turnosAntesDoResumo++;
     if (turnosAntesDoResumo === 1) notificar("account/rateLimits/updated", { rateLimits: { primary: { usedPercent: 12, conteudo: "não logar" } } });
+    if (process.env.TESTE_NOD_FALAS_URL) {
+      notificar("item/completed", { threadId, turnId, item: { type: "reasoning", id: "interno", text: "SEGREDO_INTERNO" } });
+      for (const [i, text] of ["Primeira mensagem pronta.", "Segunda mensagem pronta.", "Trabalho concluído."].entries()) {
+        await falar(threadId, turnId, [text]);
+        if (i < 2) {
+          let resposta;
+          await ferramenta(threadId, turnId, `verificar${i}`, globalThis.fetch(`${process.env.TESTE_NOD_FALAS_URL}/${i}`).then((r) => r.text()).then((t) => { resposta = t; }));
+          if (resposta === "falhar") return concluir(threadId, turnId, "failed");
+        }
+      }
+      return concluir(threadId, turnId, "completed");
+    }
     if (texto.includes("[[mudo]]")) {
       // O interrupt pode ter chegado antes deste ponto (ativo ainda sem gancho): vale como já interrompido.
       const jaInterrompido = ativo?.id === turnId && ativo.interrompido === true;

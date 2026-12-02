@@ -76,3 +76,21 @@ it("entrega no próprio fechamento, ignora tokens/pensamento e preserva mensagen
   expect(fluxo.avaliar(primeira)).toBeNull();
   expect(fluxo.avaliar(bloco("Já encontrei."))).toBe("Já encontrei.");
 });
+
+it("deltas incompletos anteriores ao bloco entregue não reaparecem no final", () => {
+  const eventos: EventoStream[] = [{ tipo: "delta", texto: "Vou revisar" }, bloco("Vou revisar as tarefas."), ferramenta("a"), retorno("a"), bloco("Pronto."), result("Pronto.")];
+  const { meio } = rodar(eventos);
+  expect(classificarResultado({ eventos, exitCode: 0, signal: null, stderr: "", falaDoMeio: meio }).texto).toBe("");
+});
+
+it("cancelamento depois de um bloco entregue não repete os tokens anteriores", () => {
+  const eventos: EventoStream[] = [{ tipo: "delta", texto: "Primeira" }, bloco("Primeira mensagem pronta.")];
+  const { meio } = rodar(eventos);
+  expect(classificarResultado({ eventos, exitCode: null, signal: "SIGTERM", stderr: "", falaDoMeio: meio }).texto).toBe("");
+});
+
+it("erro após ferramenta não recupera prefixos de mensagens já entregues", () => {
+  const eventos: EventoStream[] = [{ tipo: "delta", texto: "Primeira" }, bloco("Primeira mensagem pronta."), ferramenta("a"), { ...result("erro"), sucesso: false }];
+  const { meio } = rodar(eventos);
+  expect(classificarResultado({ eventos, exitCode: 1, signal: null, stderr: "", falaDoMeio: meio }).texto).toBe("");
+});
