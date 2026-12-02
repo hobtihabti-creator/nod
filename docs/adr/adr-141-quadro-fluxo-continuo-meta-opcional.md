@@ -108,3 +108,4 @@ A preferência pessoal Quadro continua opt-in; a instalação e os níveis de ac
 Não muda sessão, autoria, isolamento RLS, compartilhamento de quadros nem a allowlist de importação `NOD_CANVAS_ORIGENS`.
 O token e a restrição de tenants da sincronização GitHub também permanecem. Não há migração nem conteúdo público novo.
 Reverter a liberação em produção exige reverter estas linhas do deploy, não adicionar pessoas a `NOD_ADMINS`.
+A chave Quadro aparece em Ajustes → Geral → Avançado sem exigir Modo dev (o gate anterior da NOD-429 sai).
