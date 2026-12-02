@@ -13,21 +13,21 @@ Cada etapa fecha uma mensagem pública no driver e mantém a continuação bloqu
 
 ## Matriz
 
-| Jornada | Efeito e condição exercitada | Limite específico |
-|---|---|---|
-| `simples` | Duas respostas públicas sem evento de ferramenta; término separado | Geração do texto controlada por portões, sem inferência |
-| `lenta` | Processo Node real espera stdin; mensagem visível antes de liberá-lo | Lentidão por barreira, sem benchmark de duração |
-| `sequenciais` | Escreve JSON 42, lê o arquivo, produz 84 na etapa seguinte | Arquivo temporário, sem aplicação externa |
-| `paralelas` | Duas requisições HTTP simultâneas bloqueadas; B termina antes de A; `Promise.all` preserva resultados | Paralelismo real de I/O, protocolo externo agregado numa ferramenta |
-| `navegador` | Outro Chrome abre site HTTP local, lê Pendente, recebe clique CDP e lê Total: 42 | CDP local real; não valida o gateway de navegador de produção nem sites externos |
-| `complexo` | Navegar/ler/clicar → extrair 42 → gravar JSON → ler e transformar em 84 | Orquestração predeterminada pela fixture |
-| `recuperacao` | Leitura real gera ENOENT, ferramenta reporta erro; outra etapa cria/lê o arquivo e recupera | Falha controlada em arquivo inexistente |
-| `cancelar` | Parar durante processo real bloqueado; mantém a mensagem entregue e não produz final | Parar via HTTP; não simula queda do SO |
-| `rede` | Chrome offline durante a segunda emissão, persistência no servidor, reconexão/reload e mesmos IDs | Queda local do cliente; servidor e banco continuam disponíveis |
-| `isolamento` | Abre outra conversa durante a ferramenta; texto não aparece nela; volta à conversa original | Um usuário sintético; não substitui testes de isolamento entre tenants |
-| `erro` | Falha terminal do executor → política real de recuperação cria nova tentativa → novas mensagens e final | Falha do fornecedor simulada; a recuperação do produto é real |
-| `cartao` | Cria pergunta via MCP real, mantém cartão pendente, responde 42 via API e acompanha novo turno | Resposta enviada pela rota HTTP, não clique no botão do cartão |
-| `tarefa` | Mensagens e indicador na task, troca para conversa principal sem vazamento, volta à task e conclui | Sessão de teste no desktop; sem vídeo mobile |
+| Jornada | Efeito e condição exercitada | Limite específico | Evidência |
+|---|---|---|---|
+| `simples` | Duas respostas públicas sem evento de ferramenta; término separado | Geração do texto controlada por portões, sem inferência | [Ativo](capturas/claude-cli-simples/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-simples.mp4) |
+| `lenta` | Processo Node real espera stdin; mensagem visível antes de liberá-lo | Lentidão por barreira, sem benchmark de duração | [Ativo](capturas/claude-cli-lenta/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-lenta.mp4) |
+| `sequenciais` | Escreve JSON 42, lê o arquivo, produz 84 na etapa seguinte | Arquivo temporário, sem aplicação externa | [Ativo](capturas/claude-cli-sequenciais/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-sequenciais.mp4) |
+| `paralelas` | Duas requisições HTTP simultâneas bloqueadas; B termina antes de A; `Promise.all` preserva resultados | Paralelismo real de I/O, protocolo externo agregado numa ferramenta | [Ativo](capturas/claude-cli-paralelas/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-paralelas.mp4) |
+| `navegador` | Outro Chrome abre site HTTP local, lê Pendente, recebe clique CDP e lê Total: 42 | CDP local real; não valida o gateway de navegador de produção nem sites externos | [Ativo](capturas/claude-cli-navegador/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-navegador.mp4) |
+| `complexo` | Navegar/ler/clicar → extrair 42 → gravar JSON → ler e transformar em 84 | Orquestração predeterminada pela fixture | [Ativo](capturas/claude-cli-complexo/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-complexo.mp4) |
+| `recuperacao` | Leitura real gera ENOENT, ferramenta reporta erro; outra etapa cria/lê o arquivo e recupera | Falha controlada em arquivo inexistente | [Ativo](capturas/claude-cli-recuperacao/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-recuperacao.mp4) |
+| `cancelar` | Parar durante processo real bloqueado; mantém a mensagem entregue e não produz final | Parar via HTTP; não simula queda do SO | [Ativo](capturas/claude-cli-cancelar/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-cancelar.mp4) |
+| `rede` | Chrome offline durante a segunda emissão, persistência no servidor, reconexão/reload e mesmos IDs | Queda local do cliente; servidor e banco continuam disponíveis | [Ativo](capturas/claude-cli-rede/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-rede.mp4) |
+| `isolamento` | Abre outra conversa durante a ferramenta; texto não aparece nela; volta à conversa original | Um usuário sintético; não substitui testes de isolamento entre tenants | [Ativo](capturas/claude-cli-isolamento/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-isolamento.mp4) |
+| `erro` | Falha terminal do executor → política real de recuperação cria nova tentativa → novas mensagens e final | Falha do fornecedor simulada; a recuperação do produto é real | [Ativo](capturas/claude-cli-erro/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-erro.mp4) |
+| `cartao` | Cria pergunta via MCP real, mantém cartão pendente, responde 42 via API e acompanha novo turno | Resposta enviada pela rota HTTP, não clique no botão do cartão | [Ativo](capturas/claude-cli-cartao/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-cartao.mp4) |
+| `tarefa` | Mensagens e indicador na task, troca para conversa principal já carregada sem vazamento no corpo da conversa, volta à task e conclui | Sessão de teste no desktop; sem vídeo mobile | [Ativo](capturas/claude-cli-tarefa/01-mensagem-ativa.png) · [Vídeo](videos/depois-claude-cli-tarefa.mp4) |
 
 **Resultado consolidado: 39/39 combinações aprovadas.** A rodada principal passou em 36; após corrigir a comparação com a etiqueta `parcial`, a revalidação dirigida passou em 9/9 (erro, recuperação e rede × três caminhos).
 
@@ -47,7 +47,7 @@ As duas contas responderam à sonda isolada `Responda exatamente XUM35_OK`, sem 
 
 ## Achados e limites da rodada
 
-Nenhuma alteração de produção foi necessária nesta ampliação. Foram corrigidos problemas no próprio ensaio: a conversa nova contém um recibo de sistema; a API de mensagens inclui falas de task que a UI filtra; erro terminal dispara uma tentativa automática; mensagens interrompidas ganham a etiqueta `parcial`; o launcher MCP do app-server tem caminho próprio. As asserções foram ajustadas para provar os contratos do produto sem mascará-los.
+Nenhuma alteração de produção foi necessária nesta ampliação. Foram corrigidos problemas no próprio ensaio: a conversa nova contém um recibo de sistema; a API de mensagens inclui falas de task que a UI filtra; erro terminal dispara uma tentativa automática; mensagens interrompidas ganham a etiqueta `parcial`; o launcher MCP do app-server tem caminho próprio. A inspeção do vídeo identificou ainda um falso positivo possível no isolamento: a ausência de texto era conferida durante o loading. O teste agora exige a conversa carregada e seu recibo inicial antes de afirmar ausência; as combinações de isolamento/tarefa foram revalidadas. O cartão que aponta para a task pode resumir a etapa (comportamento do produto); a prova exige ausência do balão e do ID da mensagem no histórico principal, preservando esse cartão. As asserções foram ajustadas para provar os contratos do produto sem mascará-los.
 
 JPEG do screencast apresentou quadros verdes; captura PNG concorrente a reload também apresentou bloqueio/desanexação do CDP. As montagens finais usam somente checkpoints PNG feitos após as asserções de DOM. A captura contínua foi retirada do ensaio por interferir nos recarregamentos. Tentativas inválidas não são apresentadas como vídeos aprovados.
 

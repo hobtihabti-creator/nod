@@ -38,3 +38,9 @@ Não rodados: suíte completa, CI de lançamento, merge, deploy.
 Inferência real complementar, fora do DOM e sem ferramentas:
   Claude: XUM35_OK; is_error=false; custo informado US$0.0058749.
   Codex: XUM35_OK; turn.completed.
+
+Isolamento revisado visualmente: conversa deve estar carregada antes de conferir ausência.
+Retomada dirigida isolamento/tarefa: 5/6; cartão-resumo intencional confundia a asserção.
+Asserção final compara balão e ID persistido, preservando o cartão-resumo.
+Revalidação final das tasks: 3/3 aprovadas. As 3 trocas de conversa já aprovadas.
+Consolidado permanece 39/39, sem contar repetições.

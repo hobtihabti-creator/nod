@@ -122,8 +122,11 @@ describeIntegracao("XUM-35: falas completas com executor ainda bloqueado", () =>
         if (caso === "tarefa") {
           await avaliar(cdp, `sessionStorage.removeItem('nod.taskAberta')`);
           await cdp.enviar('Page.reload');
-          await ate(`!!document.querySelector('#timeline')`);
-          expect(await avaliar<boolean>(cdp, `document.querySelector('#timeline').textContent.includes(${JSON.stringify(texto)})`)).toBe(false);
+          await ate(`!!document.querySelector('#timeline') && !document.querySelector('#timeline .carregando-conversa') && document.querySelector('#timeline').textContent.includes('Mensagens está pronto.')`);
+          // O cartão da task pode resumir a etapa; o balão persistido pertence só à timeline da task.
+          const falaId = (await mensagens(bot.conversa.id)).find(m => m.texto === texto)!.id;
+          expect(await avaliar<boolean>(cdp, `!!document.querySelector('#timeline [data-mensagem="${falaId}"]')`)).toBe(false);
+          expect(await avaliar<boolean>(cdp, `[...document.querySelectorAll('#timeline .bubble')].some(e => e.textContent.includes(${JSON.stringify(texto)}))`)).toBe(false);
           await foto(`0${i + 1}-conversa-isolada`);
           await avaliar(cdp, `sessionStorage.setItem('nod.taskAberta', JSON.stringify({ id: ${JSON.stringify(trabalhoId)}, voltar: { tipo: 'inicio' } }))`);
           await cdp.enviar('Page.reload');
@@ -148,7 +151,8 @@ describeIntegracao("XUM-35: falas completas com executor ainda bloqueado", () =>
           await cdp.enviar("Page.reload");
           await ate(`!!document.querySelector('[data-bot-contexto="${outro.agente.id}"]')`);
           await avaliar(cdp, `document.querySelector('[data-bot-contexto="${outro.agente.id}"] [data-act="abrir-conversa"], button[data-bot-contexto="${outro.agente.id}"]').click()`);
-          await ate(`!!document.querySelector('#composer-texto') && !document.querySelector('${timeline}')?.textContent.includes(${JSON.stringify(texto)})`);
+          await ate(`!!document.querySelector('#composer-texto') && !document.querySelector('${timeline} .carregando-conversa') && document.querySelector('${timeline}')?.textContent.includes('Outra conversa está pronto.')`);
+          expect(await avaliar<boolean>(cdp, `document.querySelector('${timeline}').textContent.includes(${JSON.stringify(texto)})`)).toBe(false);
           expect((await mensagens(outro.conversa.id)).some(m => m.texto === texto)).toBe(false);
           await foto('01-outra-conversa');
           await avaliar(cdp, `document.querySelector('[data-bot-contexto="${bot.agente.id}"] [data-act="abrir-conversa"], button[data-bot-contexto="${bot.agente.id}"]').click()`);
