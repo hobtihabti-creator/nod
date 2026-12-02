@@ -1,3 +1,4 @@
+import { esperarFala } from "./portao-fala.mjs";
 import { spawn } from "node:child_process";
 import { setInterval, setTimeout } from "node:timers"; // usos comentados: `esperar` (20 s), `dormirMs` e o app-server calado
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, watch, writeFileSync } from "node:fs";
@@ -255,6 +256,14 @@ async function appServer() {
       notificar("item/started", { threadId, turnId, item: { type: "mcpToolCall", id: `mcp_${turnId}`, server: "nod", tool: "lembrar", status: "inProgress", arguments: {} } });
       await dormirMs(5); // só espaça started → completed; nenhum teste manda nada no meio (ver acima)
       notificar("item/completed", { threadId, turnId, item: { type: "mcpToolCall", id: `mcp_${turnId}`, server: "nod", tool: "lembrar", status: "completed", arguments: {} } });
+    }
+    if (texto.includes("[[falas-progressivas]]")) {
+      for (const [i, text] of ["Encontrei duas opções.", "A segunda chega amanhã."].entries()) {
+        await falar(threadId, turnId, [text]);
+        await ferramenta(threadId, turnId, `pausa-${i}`, esperarFala(`${process.env.TESTE_NOD_FALAS}/${i}`));
+      }
+      await falar(threadId, turnId, ["Consulta concluída."]);
+      return concluir(threadId, turnId, "completed");
     }
     if (texto.includes("[[chat-steer]]")) {
       const esperando = new Promise((r) => { ativo = { id: turnId, aoSteer: (t) => r({ steer: t }), aoInterromper: () => r({ interrompido: true }) }; });

@@ -25,19 +25,19 @@ function rodar(eventos: EventoStream[]) {
 }
 
 describe("fala por bloco", () => {
-  it("dois blocos seguidos: o primeiro sai na hora em que o segundo fecha; o último fica para a fala da volta", () => {
+  it("dois blocos seguidos: cada um sai ao fechar, inclusive o último", () => {
     const eventos = [bloco("Primeiro."), { tipo: "fase", fase: "fim_bloco" } as EventoStream, bloco("Segundo."), result("Segundo.")];
     const { meio, falas } = rodar(eventos);
-    expect(falas).toEqual(["Primeiro."]);
-    expect(classificarResultado({ eventos, exitCode: 0, signal: null, stderr: "", falaDoMeio: meio }).texto).toBe("Segundo.");
+    expect(falas).toEqual(["Primeiro.", "Segundo."]);
+    expect(classificarResultado({ eventos, exitCode: 0, signal: null, stderr: "", falaDoMeio: meio }).texto).toBe("");
   });
 
-  it("frase curta antes de ferramenta é narração (fica no cartão); relatório antes de ferramenta sai e não repete no fim", () => {
+  it("comunicação curta e relatório antes de ferramenta saem sem repetir no fim", () => {
     const eventos = [bloco("Rodando os testes."), ferramenta("a"), retorno("a"), bloco(relatorio), ferramenta("b"), retorno("b"), bloco("Pronto."), result("Pronto.")];
     const { meio, falas } = rodar(eventos);
-    expect(falas).toEqual([relatorio]);
+    expect(falas).toEqual(["Rodando os testes.", relatorio, "Pronto."]);
     const r = classificarResultado({ eventos, exitCode: 0, signal: null, stderr: "", falaDoMeio: meio });
-    expect(r.texto).toBe("Pronto.");
+    expect(r.texto).toBe("");
     // Sem a fala por bloco, o relatório ia colado acima do fim (comporFala).
     expect(classificarResultado({ eventos, exitCode: 0, signal: null, stderr: "" }).texto).toBe(`${relatorio}\n\nPronto.`);
   });
@@ -49,18 +49,18 @@ describe("fala por bloco", () => {
     const resposta = bloco("Sexta.");
     expect(meio.avaliar(resposta, true)).toBe("Sexta.");
     expect(porBloco.avaliar(resposta)).toBeNull();
-    expect(porBloco.avaliar(bloco("Depois."))).toBeNull();
+    expect(porBloco.avaliar(bloco("Depois."))).toBe("Depois.");
   });
 
   it("sessão viva com duas voltas: a rodada já falada por bloco não volta na entrega", () => {
     const eventos = [bloco("A."), bloco("B."), result("B."), bloco("C."), bloco("D."), result("D.")];
     const { meio, falas } = rodar(eventos);
-    expect(falas).toEqual(["A.", "C."]);
+    expect(falas).toEqual(["A.", "B.", "C.", "D."]);
     const r = classificarSessao({ eventos, exitCode: 0, signal: null, stderr: "", falaDoMeio: meio, rodadasJaFaladas: 1 });
-    expect(r.texto).toBe("D.");
+    expect(r.texto).toBe("");
   });
 
   it("bloco vazio não vira mensagem", () => {
-    expect(rodar([bloco("  "), bloco("Fim."), result("Fim.")]).falas).toEqual([]);
+    expect(rodar([bloco("  "), bloco("Fim."), result("Fim.")]).falas).toEqual(["Fim."]);
   });
 });
