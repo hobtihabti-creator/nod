@@ -130,6 +130,17 @@ async function noAr(cor: "azul" | "verde") {
 }
 
 describe("deploy.sh azul/verde (NOD-218)", () => {
+  it("XUM-31: encerra o rollout mesmo com flags e allowlists antigas na config privada", async () => {
+    await noAr("azul");
+    await writeFile(join(dir, "config.env"), (await ler("config.env")) + "\nNOD_QUADROS=admins\nNOD_QUADROS_N=admins\nNOD_QUADROS_PESSOAS=piloto@exemplo.com\n");
+    const r = deploy();
+    expect(r.status, r.stderr).toBe(0);
+    const env = await ler("nod-verde.env");
+    expect(env).toMatch(/^NOD_QUADROS=todos$/m);
+    expect(env).toMatch(/^NOD_QUADROS_N=todos$/m);
+    expect(await ler("nod-azul.env")).toBe("CONFIG_DA_VELHA=1\n");
+  });
+
   it.each([
     ["azul", "verde"],
     ["verde", "azul"],

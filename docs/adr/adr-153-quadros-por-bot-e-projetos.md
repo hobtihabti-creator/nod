@@ -37,3 +37,15 @@ tarefa, o código, as colunas, a passagem e os membros já são por quadro; só 
 
 Se a pessoa precisar de quadros com regras diferentes por bot (passagem que vale num bot e não noutro), o vínculo
 deixa de bastar e o quadro compartilhado vira cópia sincronizada.
+
+## Emenda de 2026-12-02 — XUM-31: disponibilidade geral
+
+Quadros (incluindo múltiplos quadros por bot) e as páginas dos apps/Canvas ficam disponíveis a todas as pessoas,
+existentes e novas. O padrão de `NOD_QUADROS` e `NOD_QUADROS_N` passa a `todos` em qualquer ambiente. O deploy de
+produção fixa as duas em `todos`, mesmo se a configuração privada conservar `admins` de um rollout anterior.
+Ambientes próprios ainda podem configurar `admins` ou `desligado` explicitamente.
+
+A preferência pessoal Quadro continua opt-in; a instalação e os níveis de acesso do Canvas continuam por pessoa/bot.
+Não muda sessão, autoria, isolamento RLS, compartilhamento de quadros nem a allowlist de importação `NOD_CANVAS_ORIGENS`.
+O token e a restrição de tenants da sincronização GitHub também permanecem. Não há migração nem conteúdo público novo.
+Reverter a liberação em produção exige reverter estas linhas do deploy, não adicionar pessoas a `NOD_ADMINS`.

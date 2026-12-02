@@ -96,3 +96,15 @@ mexe em colunas, meta nem prazo e não remove o quadro.
 
 Se a pessoa pedir progresso sem meta (por exemplo, vazão por semana), ele entra como outra métrica, sem voltar a meta
 obrigatória.
+
+## Emenda de 2026-12-02 — XUM-31: disponibilidade geral
+
+Quadros (incluindo múltiplos quadros por bot) e as páginas dos apps/Canvas ficam disponíveis a todas as pessoas,
+existentes e novas. O padrão de `NOD_QUADROS` e `NOD_QUADROS_N` passa a `todos` em qualquer ambiente. O deploy de
+produção fixa as duas em `todos`, mesmo se a configuração privada conservar `admins` de um rollout anterior.
+Ambientes próprios ainda podem configurar `admins` ou `desligado` explicitamente.
+
+A preferência pessoal Quadro continua opt-in; a instalação e os níveis de acesso do Canvas continuam por pessoa/bot.
+Não muda sessão, autoria, isolamento RLS, compartilhamento de quadros nem a allowlist de importação `NOD_CANVAS_ORIGENS`.
+O token e a restrição de tenants da sincronização GitHub também permanecem. Não há migração nem conteúdo público novo.
+Reverter a liberação em produção exige reverter estas linhas do deploy, não adicionar pessoas a `NOD_ADMINS`.
