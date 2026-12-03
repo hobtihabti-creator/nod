@@ -27,3 +27,7 @@ Não houve inferência Claude/GPT real nesta prova. A gravação cobre conversa 
 ## Ampliação solicitada
 
 A matriz de jornadas distintas, ferramentas reais, navegador local e evidência adicional está no [relatório ampliado](ampliacao/README.md). As contagens e limites acima descrevem a rodada original.
+
+## Transições após o teste real
+
+A correção de estabilidade do indicador, comparação no Chrome e nova prova com IA real estão no [relatório de transições](transicoes/README.md).
