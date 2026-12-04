@@ -17,6 +17,7 @@ import type { FrotaDto } from "../../src/contracts/api.ts";
 import type { Conversa } from "../../src/contracts/conversa.ts";
 import type { PlanoTurno } from "../../src/contracts/plano-turno.ts";
 import type { EstadoComputadorRelatado } from "../../src/contracts/computador-motor.ts";
+import type { FrameSse } from "../../src/contracts/frame.ts";
 import type { ResultadoChamada } from "../../src/use-cases/chamar-ferramenta.ts";
 import { emitirPlanoTurno } from "../../src/use-cases/emitir-plano-turno.ts";
 import { iniciarComputador, type LacoComputador } from "../../src/adapters/executor/computador.ts";
@@ -196,11 +197,21 @@ describeIntegracao("computador da pessoa: servidor → ponte → motor → super
       await d.repos.computadores.registrarFalha(c!.id, { motivo: "maquina_sem_contato", em: Date.now(), limite: 1 });
     });
     const fora = async () => (await srv.json<FrotaDto>("GET", "frota")).agentes.filter((a) => [auto!.agente.id, outro!.agente.id].includes(a.id)).map((a) => a.computadorForaDoAr);
+    const mensagens = () => srv.app.dentro(srv.pessoa, async (d) => Promise.all([
+      d.repos.mensagens.listarDaConversa(auto!.conversa.id),
+      d.repos.mensagens.listarDaConversa(outro!.conversa.id),
+    ])).then((porConversa) => porConversa.map((itens) => itens.map((m) => m.id)));
 
     await derrubar();
     expect(await fora()).toEqual([expect.objectContaining({ motivo: "maquina_sem_contato" }), expect.objectContaining({ motivo: "maquina_sem_contato" })]);
+    const frames: FrameSse[] = [];
+    const desinscrever = srv.app.barramento.inscrever(srv.pessoa.pessoaId, (frame) => { frames.push(frame); });
+    const mensagensAntes = await mensagens();
     await canalDaMaquina!.estado(foto as EstadoComputadorRelatado);
+    desinscrever();
     expect(await fora()).toEqual([null, null]);
+    expect(frames).toContainEqual(expect.objectContaining({ tipo: "computador.mudou", dados: { agenteId: "", saude: true } }));
+    expect(await mensagens()).toEqual(mensagensAntes);
 
     // Uma foto realmente desligada não apaga a falha persistida.
     await derrubar();
