@@ -186,7 +186,7 @@ describeIntegracao("entregas do bot dentro da tarefa (XUM-40)", () => {
       const r2 = await m.comentar({ texto: "/note print certo", anexos: [outro] });
       if (!r1.data.ok || !r2.data.ok) throw new Error("comentar");
       const c1 = r1.data.comentario!.id;
-      const p = { autor: { tipo: "agente" as const, agenteId: m.bot.agenteId }, anfitriaoId: m.bot.agenteId, executor: "catcher", ops: [], turnoId: m.turnoId, conversaId: m.bot.conversaId };
+      const p = { autor: { tipo: "agente" as const, agenteId: m.bot.agenteId }, anfitriaoId: m.bot.agenteId, executor: "catcher" as const, ops: [], turnoId: m.turnoId, conversaId: m.bot.conversaId };
       const r = await mudarComentario(m.deps, p, { tipo: "apagar_comentario", tarefa: "T", comentario: c1 });
       if (!r.data.ok) throw new Error(r.data.detalhe);
       const vista = (await verComentarios(m.deps, { agenteId: m.bot.agenteId, tarefaId: m.t.id })).data;
