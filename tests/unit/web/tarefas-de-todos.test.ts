@@ -109,6 +109,7 @@ describe("Tarefas de todos os bots (tela 18d do Paper)", () => {
 
     const css = readFileSync(new URL("../../../web/tarefas-de-todos.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.tdt-linha-bt \{[^}]*display: grid;[^}]*grid-template-columns:[^}]*minmax\(0, 1fr\)[^}]*minmax\(0, 116px\)[^}]*minmax\(0, 96px\)[^}]*minmax\(0, 128px\)/s);
+    expect(css).toMatch(/@media \(max-width: 640px\) \{\s*\.tdt-linha-bt \{[^}]*grid-template-columns: auto 52px minmax\(40px, 2fr\) minmax\(0, 1\.2fr\) minmax\(0, 1fr\) minmax\(0, 1\.3fr\)/s);
     for (const seletor of [".tdt-tit", ".tdt-col", ".tdt-quem", ".tdt-dir"]) {
       const bloco = css.match(new RegExp(`${seletor.replace(".", "\\.")} \\{([^}]*)\\}`))?.[1] ?? "";
       expect(bloco, seletor).toContain("min-width: 0");

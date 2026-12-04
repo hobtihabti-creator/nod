@@ -79,6 +79,10 @@ button.tdt-cab:hover { background: var(--hover); }
 .tdt-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; white-space: nowrap; font-size: 12px; line-height: 16px; color: var(--ink-3); }
 .tdt-dir-aguardando { color: var(--aguardando); }
 
+@media (max-width: 640px) {
+  .tdt-linha-bt { padding: 0 10px; grid-template-columns: auto 52px minmax(40px, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 8px; }
+}
+
 .tdt-vazio, .tdt-erro, .tdt-vazio-grupo { margin: 24px 0 0; font: 400 13px/18px var(--font-sans); color: var(--ink-3); }
 .tdt-vazio-grupo { margin: 0; padding: 12px 14px; border-top: 1px solid var(--divisoria); }
 .tdt-link { border: 0; padding: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; cursor: pointer; }
