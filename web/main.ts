@@ -66,7 +66,7 @@ import { barraSoComAvatares, comArtigo } from "./lib/navegador-vista.ts";
 import { gravarVistaDasTarefas, telaDasTarefas } from "./lib/vista-das-tarefas.ts";
 import { registrarHabilidades } from "./lib/habilidades.ts";
 import { lerRetornoDoSlack, limparRetornoDoSlack, registrarSlack, retornoComoConsulta, type JanelaSlack, type RetornoSlack } from "./lib/slack.ts";
-import type { CanalSlack, ModoResposta, OndeFala, QuemFala } from "../src/contracts/slack.ts";
+import type { ModoResposta, QuemFala } from "../src/contracts/slack.ts";
 import type { TipoMemoria } from "../src/contracts/memoria.ts";
 import { criarIasDoMac } from "./lib/ias-do-mac.ts";
 import { instalarOrdemArrastavel } from "./lib/ordem-arrastavel.ts";
@@ -803,11 +803,53 @@ const slack = registrarSlack({
   // ADA-338: no app do Mac/Windows, o Slack abre no navegador do sistema e volta pelo processo principal.
   noApp: () => window.nodDesktop?.slackNoApp ?? null,
 });
-/** Os canais marcados na escolha (Onde › Alguns canais) do bot. */
-function canaisMarcadosNoSlack(agenteId: string): CanalSlack[] {
-  const secao = document.querySelector(`#detalhes .slk [data-act="slack-canais-salvar"][data-agente="${CSS.escape(agenteId)}"]`)?.closest(".slk-escolha");
-  return [...(secao?.querySelectorAll<HTMLInputElement>('input[name="slk-canal"]:checked') ?? [])].map((c) => ({ canalId: c.value, nome: c.dataset.nome ?? c.value, privado: c.dataset.privado === "true" }));
+/**
+ * Atividade › Canais (02/12/2026): a janela própria do Slack (Opção A, Paper A2/D1). Esc fecha antes de qualquer outro Esc
+ * (a gaveta, a busca) e o foco volta ao botão da linha que abriu; Tab fica dentro da janela.
+ */
+function fecharJanelaDoSlack(agenteId: string): void {
+  slack.fecharJanela(agenteId);
+  // O foco volta ao botão que abriu; nos estados em que a linha age direto, ao primeiro botão da linha.
+  requestAnimationFrame(() => (document.querySelector<HTMLElement>(`#detalhes [data-act="slack-janela-abrir"][data-agente="${CSS.escape(agenteId)}"]`) ?? document.querySelector<HTMLElement>("#detalhes .slk-canal button"))?.focus());
 }
+/** Depois de tirar um canal ou uma pessoa da lista, o foco vai à busca (o item sumiu). */
+function focarBuscaDoSlack(agenteId: string): void {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(`#slk-busca-${CSS.escape(agenteId)}`)?.focus());
+}
+document.addEventListener("keydown", (ev) => {
+  const janela = document.querySelector<HTMLElement>("[data-slk-janela]");
+  // Um diálogo por cima (a confirmação de Tirar do Slack) cuida do próprio Esc e do próprio Tab.
+  if (!janela || ev.defaultPrevented || ev.isComposing || document.querySelector("dialog[open]")) return;
+  if (ev.key === "Escape") { ev.preventDefault(); ev.stopImmediatePropagation(); fecharJanelaDoSlack(janela.dataset.slkJanela ?? ""); return; }
+  if (ev.key !== "Tab") return;
+  const focaveis = [...janela.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled])')];
+  if (!focaveis.length) return;
+  const [primeiro, ultimo] = [focaveis[0]!, focaveis[focaveis.length - 1]!];
+  const dentro = janela.contains(document.activeElement);
+  if (ev.shiftKey && (document.activeElement === primeiro || !dentro)) { ev.preventDefault(); ultimo.focus(); }
+  else if (!ev.shiftKey && (document.activeElement === ultimo || !dentro)) { ev.preventDefault(); primeiro.focus(); }
+}, true);
+
+/**
+ * D1b: a busca de #canal da janela do Slack filtra as sugestões já desenhadas (sem redesenhar, para o campo não perder o
+ * foco a cada letra): até 6, pelo nome, e só com algo digitado.
+ */
+document.addEventListener("input", (ev) => {
+  const campo = ev.target as HTMLInputElement;
+  if (!campo.classList?.contains("slk-busca-campo")) return;
+  const q = campo.value.trim().replace(/^#/, "").toLowerCase();
+  let vistos = 0;
+  for (const li of campo.parentElement?.querySelectorAll<HTMLLIElement>(".slk-sugestoes > li") ?? []) {
+    const nome = li.querySelector<HTMLElement>("[data-nome]")?.dataset.nome?.toLowerCase() ?? "";
+    const mostra = q !== "" && nome.includes(q) && vistos < 6;
+    li.hidden = !mostra;
+    if (mostra) vistos++;
+  }
+  // A lista de canais e pessoas desce enquanto o menu está aberto: o menu não fica por cima de meia linha.
+  const busca = campo.parentElement;
+  const menu = busca?.querySelector<HTMLElement>(".slk-sugestoes");
+  if (busca && menu) busca.style.marginBottom = vistos ? `${menu.offsetHeight + 4}px` : "";
+});
 
 /** A vista que uma rota do navegador devolveu (login, código, guardar): entra no estado como a do REST. */
 function hidratarVistaDoNavegador(agenteId: string, vista: VistaNavegador): void {
@@ -10184,25 +10226,24 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
   // ADR-200 (ADA-318): Ajustes do bot › Slack. A escolha de canais e o cartão do token deixam a gaveta "suja" enquanto a
   // pessoa mexe (o redesenho não apaga o que ela marcou); sair deles a limpa.
   "slack-reler": (el) => void slack.reler(el.dataset.agente ?? ""),
+  "slack-janela-abrir": (el) => {
+    const agenteId = el.dataset.agente ?? "";
+    slack.abrirJanela(agenteId);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-slk-janela="${CSS.escape(agenteId)}"] .slk-pe .slk-primario:not([disabled]), [data-slk-janela="${CSS.escape(agenteId)}"] .dlg-ds-fechar`)?.focus());
+  },
+  "slack-janela-fechar": (el) => fecharJanelaDoSlack(el.dataset.agente ?? ""),
   "slack-levar": (el) => void slack.levar(el.dataset.agente ?? ""),
   "slack-pedido-admin": (el) => void slack.pedirAoAdmin(el.dataset.agente ?? ""),
   "slack-atualizar": (el) => void slack.atualizar(el.dataset.agente ?? ""),
-  "slack-token-fechar": (el) => {
-    gavetaSuja = null;
-    slack.fecharToken(el.dataset.agente ?? "");
-    document.querySelector<HTMLElement>(`#detalhes .slk [data-act="slack-levar"][data-agente="${CSS.escape(el.dataset.agente ?? "")}"]`)?.focus();
-  },
+
   "slack-canais-abrir": (el) => void slack.abrirCanais(el.dataset.agente ?? ""),
-  "slack-canais-cancelar": (el) => {
-    gavetaSuja = null;
-    slack.fecharCanais(el.dataset.agente ?? "");
-    document.querySelector<HTMLElement>(`#detalhes .slk [data-act="slack-canais-abrir"][data-agente="${CSS.escape(el.dataset.agente ?? "")}"]`)?.focus();
-  },
-  "slack-canais-salvar": (el) => {
-    const agenteId = el.dataset.agente ?? "";
-    const canais = canaisMarcadosNoSlack(agenteId);
-    gavetaSuja = null;
-    void slack.salvarCanais(agenteId, canais);
+  "slack-canal-add": (el) => void slack.adicionarCanal(el.dataset.agente ?? "", { canalId: el.dataset.canal ?? "", nome: el.dataset.nome ?? "", privado: el.dataset.privado === "true" }),
+  "slack-canal-tirar": (el) => { const id = el.dataset.agente ?? ""; void slack.removerCanal(id, el.dataset.canal ?? "").then(() => focarBuscaDoSlack(id)); },
+  "slack-pessoa-tirar": (el) => { const id = el.dataset.agente ?? ""; void slack.removerPessoa(id, el.dataset.usuario ?? "").then(() => focarBuscaDoSlack(id)); },
+  "slack-copiar": (el) => {
+    const texto = el.dataset.texto ?? "";
+    if (!navigator.clipboard) { mostrarAvisoDesfazer({ texto: `Não deu para copiar. Digite ${texto} no canal.` }); return; }
+    void navigator.clipboard.writeText(texto).then(() => mostrarAvisoDesfazer({ texto: "Copiado" }), () => mostrarAvisoDesfazer({ texto: `Não deu para copiar. Digite ${texto} no canal.` }));
   },
   "slack-liberar": (el) => {
     const agenteId = el.dataset.agente ?? "";
@@ -11508,6 +11549,9 @@ document.addEventListener("change", (ev) => {
   if (cb.dataset.actChange === "mc-foto-escolhida") { void telaMinhaConta.acoes["mc-foto-escolhida"]?.(cb); return; }
   // NOD-367: o seletor das Configurações (`select.lc-seletor`) troca pela ação de `data-act-change`, com o valor escolhido.
   if (cb instanceof HTMLSelectElement && cb.dataset.actChange) { void ACOES_CHANGE[cb.dataset.actChange]?.(cb.value, cb); return; }
+  // ADA-342 (Paper D1b): o "Quem pode falar" da janela do Slack é uma lista com rádio; troca pela mesma ação do seletor.
+  if (cb instanceof HTMLInputElement && cb.type === "radio" && cb.checked && cb.dataset.actChange === "slack-quem") { void slack.mudarQuem(cb.dataset.agente ?? "", cb.value as QuemFala); return; }
+  if (cb instanceof HTMLInputElement && cb.type === "radio" && cb.checked && cb.dataset.actChange === "slack-quem-levar") { slack.escolherQuemAoLevar(cb.dataset.agente ?? "", cb.value as QuemFala); return; }
   if (cb.id === "composer-arquivos") {
     adicionarArquivos([...(cb.files ?? [])]);
     cb.value = "";
@@ -13187,8 +13231,6 @@ const ACOES_CHANGE: Record<string, (valor: string, el: HTMLSelectElement) => Pro
     focarNovo();
   },
   // ADR-200 (ADA-318): quem fala, onde e quando o bot responde no Slack (o servidor confere o valor).
-  "slack-quem": (valor, el) => slack.mudarAcesso(el.dataset.agente ?? "", { quemFala: valor as QuemFala }),
-  "slack-onde": (valor, el) => slack.mudarAcesso(el.dataset.agente ?? "", { ondeFala: valor as OndeFala }),
   "slack-modo": (valor, el) => slack.mudarModo(el.dataset.agente ?? "", valor as ModoResposta),
   "maquina-do-bot": (valor, el) => agir(salvarOuRepor(() => reporSeletor(el), async () => {
     await api!.maquinaDoBot(el.dataset.id ?? "", valor || null);
