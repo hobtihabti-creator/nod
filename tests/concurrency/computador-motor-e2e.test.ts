@@ -16,6 +16,7 @@ import type { Agente } from "../../src/contracts/agente.ts";
 import type { FrotaDto } from "../../src/contracts/api.ts";
 import type { Conversa } from "../../src/contracts/conversa.ts";
 import type { PlanoTurno } from "../../src/contracts/plano-turno.ts";
+import type { EstadoComputadorRelatado } from "../../src/contracts/computador-motor.ts";
 import type { ResultadoChamada } from "../../src/use-cases/chamar-ferramenta.ts";
 import { emitirPlanoTurno } from "../../src/use-cases/emitir-plano-turno.ts";
 import { iniciarComputador, type LacoComputador } from "../../src/adapters/executor/computador.ts";
@@ -39,6 +40,8 @@ describeIntegracao("computador da pessoa: servidor → ponte → motor → super
   let controle: Server;
   let terminal: Server;
   let laco: LacoComputador | null = null;
+  let canalDaMaquina: ReturnType<typeof criarPonteHttp>["computador"] | null = null;
+  let maquinaId: string | null = null;
   let pausar: (() => void) | null = null;
   const bots: Bot[] = [];
   const logs: string[] = [];
@@ -93,8 +96,10 @@ describeIntegracao("computador da pessoa: servidor → ponte → motor → super
 
   /** A máquina Linux da pessoa: chave, conectar anunciando o computador e o laço do motor puxando os comandos. */
   async function ligarMaquina() {
-    const { chave } = await srv.json<{ chave: string }>("POST", "maquinas/chaves", { nome: "pc-da-pessoa" });
+    const { chave, dados } = await srv.json<{ chave: string; dados: { id: string } }>("POST", "maquinas/chaves", { nome: "pc-da-pessoa" });
+    maquinaId = dados.id;
     const cliente = criarPonteHttp({ url: srv.url, chave, versao: "0.1.0" });
+    canalDaMaquina = cliente.computador;
     const anuncio = { nome: "pc-da-pessoa", versaoContrato: 1, plataforma: "linux", inventario: { estado: "pronto", versao: "fake-sem-custo", em: 0 }, computador: { estado: "pronto" } };
     await cliente.ponte.conectar(anuncio as Parameters<typeof cliente.ponte.conectar>[0]);
     // O app renova o contato a cada volta do puxar; aqui um conectar a cada 5 s basta (o corte é 60 s).
@@ -177,6 +182,43 @@ describeIntegracao("computador da pessoa: servidor → ponte → motor → super
     expect(c?.supervisorPub).toBe(sup.estados().find((e) => e.computadorId === c?.id)?.supervisorPub);
     expect(sup.estados()[0]?.ligado).toBe(true);
   }, 90000);
+
+  it("XUM-48: heartbeat ligado limpa o offline de todos os bots; desligado e máquina antiga não limpam", async () => {
+    const [, auto, outro] = bots;
+    const c = await srv.app.dentro(srv.pessoa, (d) => d.repos.computadores.daPessoa());
+    const foto = sup.estados().find((e) => e.computadorId === c?.id);
+    expect(c?.id).toBeTruthy();
+    expect(foto?.ligado).toBe(true);
+    expect(canalDaMaquina).not.toBeNull();
+    expect(maquinaId).toBeTruthy();
+
+    const derrubar = () => srv.app.dentro(srv.pessoa, async (d) => {
+      await d.repos.computadores.registrarFalha(c!.id, { motivo: "maquina_sem_contato", em: Date.now(), limite: 1 });
+    });
+    const fora = async () => (await srv.json<FrotaDto>("GET", "frota")).agentes.filter((a) => [auto!.agente.id, outro!.agente.id].includes(a.id)).map((a) => a.computadorForaDoAr);
+
+    await derrubar();
+    expect(await fora()).toEqual([expect.objectContaining({ motivo: "maquina_sem_contato" }), expect.objectContaining({ motivo: "maquina_sem_contato" })]);
+    await canalDaMaquina!.estado(foto as EstadoComputadorRelatado);
+    expect(await fora()).toEqual([null, null]);
+
+    // Uma foto realmente desligada não apaga a falha persistida.
+    await derrubar();
+    await canalDaMaquina!.estado({ ...foto, ligado: false } as EstadoComputadorRelatado);
+    expect(await fora()).toEqual([expect.objectContaining({ motivo: "maquina_sem_contato" }), expect.objectContaining({ motivo: "maquina_sem_contato" })]);
+
+    // Depois de trocar o lugar, um heartbeat atrasado da máquina antiga não limpa a saúde da máquina atual.
+    const novaMaquina = randomUUID();
+    await srv.app.dentro(srv.pessoa, (d) => d.repos.computadores.fixarMaquina(c!.id, { maquinaId: novaMaquina, hospedeiraId: novaMaquina }));
+    await canalDaMaquina!.estado(foto as EstadoComputadorRelatado);
+    expect(await fora()).toEqual([expect.objectContaining({ motivo: "maquina_sem_contato" }), expect.objectContaining({ motivo: "maquina_sem_contato" })]);
+
+    // Restaura o lugar do cenário e prova a queda/reconexão rápida com o heartbeat mais novo vencendo.
+    await srv.app.dentro(srv.pessoa, (d) => d.repos.computadores.fixarMaquina(c!.id, { maquinaId, hospedeiraId: null }));
+    await Promise.all([derrubar(), canalDaMaquina!.estado(foto as EstadoComputadorRelatado)]);
+    await canalDaMaquina!.estado(foto as EstadoComputadorRelatado);
+    expect(await fora()).toEqual([null, null]);
+  }, 30000);
 
   it("aprovações por bot: o manual espera o card, o automático segue; aprovar um não libera o outro", async () => {
     const [manual, auto] = bots;
