@@ -207,16 +207,38 @@ describeIntegracao("computador da pessoa: servidor → ponte → motor → super
     await canalDaMaquina!.estado({ ...foto, ligado: false } as EstadoComputadorRelatado);
     expect(await fora()).toEqual([expect.objectContaining({ motivo: "maquina_sem_contato" }), expect.objectContaining({ motivo: "maquina_sem_contato" })]);
 
+    // O heartbeat só prova contato com a máquina: uma falha real do computador continua até uma ação responder.
+    await srv.app.dentro(srv.pessoa, async (d) => {
+      expect(await d.repos.computadores.registrarSucesso(c!.id)).toBe(true);
+      await d.repos.computadores.registrarFalha(c!.id, { motivo: "navegador_nao_abriu", em: Date.now(), limite: 1 });
+    });
+    await canalDaMaquina!.estado(foto as EstadoComputadorRelatado);
+    expect(await fora()).toEqual([expect.objectContaining({ motivo: "navegador_nao_abriu" }), expect.objectContaining({ motivo: "navegador_nao_abriu" })]);
+    await srv.app.dentro(srv.pessoa, (d) => d.repos.computadores.registrarSucesso(c!.id));
+    await derrubar();
+
     // Depois de trocar o lugar, um heartbeat atrasado da máquina antiga não limpa a saúde da máquina atual.
     const novaMaquina = randomUUID();
     await srv.app.dentro(srv.pessoa, (d) => d.repos.computadores.fixarMaquina(c!.id, { maquinaId: novaMaquina, hospedeiraId: novaMaquina }));
     await canalDaMaquina!.estado(foto as EstadoComputadorRelatado);
     expect(await fora()).toEqual([expect.objectContaining({ motivo: "maquina_sem_contato" }), expect.objectContaining({ motivo: "maquina_sem_contato" })]);
 
-    // Restaura o lugar do cenário e prova a queda/reconexão rápida com o heartbeat mais novo vencendo.
+    // Restaura o lugar do cenário e prova a corrida: a falha antiga já segura a linha; o heartbeat novo espera e vence.
     await srv.app.dentro(srv.pessoa, (d) => d.repos.computadores.fixarMaquina(c!.id, { maquinaId, hospedeiraId: null }));
-    await Promise.all([derrubar(), canalDaMaquina!.estado(foto as EstadoComputadorRelatado)]);
-    await canalDaMaquina!.estado(foto as EstadoComputadorRelatado);
+    let liberarFalha!: () => void;
+    let avisarTrava!: () => void;
+    const falhaPodeTerminar = new Promise<void>((resolve) => { liberarFalha = resolve; });
+    const falhaTravou = new Promise<void>((resolve) => { avisarTrava = resolve; });
+    const falhaAntiga = srv.app.dentro(srv.pessoa, async (d) => {
+      expect(await d.repos.computadores.travarDaPessoa(c!.id)).not.toBeNull();
+      avisarTrava();
+      await falhaPodeTerminar;
+      await d.repos.computadores.registrarFalha(c!.id, { motivo: "maquina_sem_contato", em: Date.now(), limite: 1 });
+    });
+    await falhaTravou;
+    const heartbeatNovo = canalDaMaquina!.estado(foto as EstadoComputadorRelatado);
+    liberarFalha();
+    await Promise.all([falhaAntiga, heartbeatNovo]);
     expect(await fora()).toEqual([null, null]);
   }, 30000);
 

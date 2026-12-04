@@ -931,7 +931,11 @@ export function comporApp(o: OpcoesCompor): App {
       await reconciliarTelas(d, relato.computadorId, relato);
       // NOD-96 PR 5: o progresso da operação em curso (o painel o lê no GET /computador); só vale com a mesma operação.
       if (relato.operacao) await d.repos.computadores.progredirOperacao(relato.computadorId, relato.operacao.tipo, { pct: relato.operacao.pct, etapa: relato.operacao.etapa });
-      const restaurouSaude = relato.ligado ? await d.repos.computadores.registrarSucesso(relato.computadorId) : false;
+      // O anúncio prova que a máquina voltou a falar, não que o navegador/boot do computador se recuperou. Só a
+      // indisponibilidade transitória causada pela perda desse contato pode ser limpa por um heartbeat genérico.
+      const restaurouSaude = relato.ligado && daPessoa.falhaMotivo === "maquina_sem_contato"
+        ? await d.repos.computadores.registrarSucesso(relato.computadorId)
+        : false;
       return { desfecho: await d.repos.computadores.fixarSupervisor(relato.computadorId, Buffer.from(relato.supervisorPub, "base64")), restaurouSaude };
     });
     // Um computador por pessoa pode servir vários bots: a frota relida projeta a mesma saúde limpa para todos eles.
