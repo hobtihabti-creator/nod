@@ -572,6 +572,17 @@ for (const [ordem, config] of CONFIGURACOES.entries()) {
           enxuto.push(c);
         }
         plano.casos.splice(0, plano.casos.length, ...enxuto);
+      } else {
+        // QA-250: na noturna (N > 20) o `quadro.definir_padrao` só tinha os sorteios de (bot, quadro), e nenhum acertava o
+        // quadro semeado: a fuzz-noturno ficou vermelha todo dia desde 25/11 com "ações novas que em nenhum servidor
+        // passaram de 404/403/401/429: quadro.definir_padrao". Os mesmos pares do PR entram na posição do primeiro caso
+        // dela, e os sorteios continuam depois.
+        const i = plano.casos.findIndex((c) => c.acao === "quadro.definir_padrao");
+        if (i >= 0) {
+          const base = plano.casos[i]!;
+          const pares: [string, string][] = [[meu.agente.id, quadroDoFuzz], [segundo.agente.id, quadroDoFuzz], [dela.agente.id, quadroDoFuzz], [meu.agente.id, "nao-e-uuid"]];
+          plano.casos.splice(i, 0, ...pares.map(([b, q]) => ({ ...base, caminho: `/agentes/${b}/quadros/${encodeURIComponent(q)}/padrao` })));
+        }
       }
       // NOD-420: no PR (N ≤ 20) as ações do quadro levam metade das entradas por rota (as fixas e um caso que passa da
       // busca sempre ficam), menos as que a NOD-420 mudou (criar_coluna e renomear_coluna, o prazo_min), que levam N.
