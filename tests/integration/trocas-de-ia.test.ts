@@ -351,4 +351,28 @@ describeIntegracao("trocas de IA (0080, ADR-108)", () => {
       expect((await m.repos.trocasDeIa.abertaDoAgente(m.agenteId))?.fixo ?? false).toBe(false);
     });
   });
+
+  it("QA-243 (sem saída): a guarda segue na conta B do Codex, a B bate no limite e não há outra IA — a linha diz que não há saída, sem o cartão de bot fixo", async () => {
+    await withRollback(MARLON, async (trx) => {
+      const m = await montar(trx);
+      const vm = (await m.repos.maquinaTokens.criar({ nome: "nod-motor-teste", prefixo: randomBytes(4).toString("hex"), hash: randomBytes(32) }))!.id;
+      await m.repos.contasIa.doAnuncio(vm, [anuncio(1, "codex-cli", "Conta A"), anuncio(2, "codex-cli", "Conta B")], AGORA);
+      const contas = (await m.repos.contasIa.listar()).contas;
+      const contaA = contas.find((c) => c.apelido === "Conta A")!;
+      const contaB = contas.find((c) => c.apelido === "Conta B")!;
+      await m.repos.contasIa.definirTrocaAutomatica(contaB.id, true);
+      await m.repos.contasIa.marcarLimite(contaA.id, AGORA + 6 * 24 * HORA);
+      const t = await m.task({ sessao: null, entrada: "faz a A1", acordarEm: null });
+      await m.repos.trabalhos.atualizarSessao(t.trabalhoId, "sessao-codex", "codex-cli", "local", vm);
+      await trx`update trabalhos set sessao_conta_id = ${contaA.id} where id = ${t.trabalhoId}`;
+      const r = await despacharTurno(m.deps, { machineId: vm, executor: "local", inventario: pronto, harnessesProntos: ["codex-cli"] });
+      expect(r.data).toMatchObject({ motivo: null, plano: { turnoId: t.turnoId, harness: "codex-cli", conta: { id: contaB.id } } });
+      await assentarTurno(m.deps, { turnoId: t.turnoId, machineId: vm, seqLocal: 1, fala: { tipo: "texto", texto: "" }, resultado: limiteDoCodex(AGORA + 5 * 24 * HORA), executor: "local", harness: "codex-cli", prontosDaPessoa: ["codex-cli"], prontosPorMaquina: { [vm]: ["codex-cli"] } });
+      const volta = (await m.repos.turnos.doTrabalho(t.trabalhoId)).find((x) => x.retomaTurnoId === t.turnoId);
+      expect(volta).toMatchObject({ estado: "pendente", harness: "auto" });
+      const linhas = (await m.repos.mensagens.listarDaConversa(m.conversaId)).map((x) => x.texto);
+      expect(linhas.some((x) => /^A cota do Codex chegou ao limite e não há outra conta nem outra IA livre agora\./.test(x ?? ""))).toBe(true);
+      expect((await m.repos.trocasDeIa.abertaDoAgente(m.agenteId))?.fixo ?? false).toBe(false);
+    });
+  });
 });
