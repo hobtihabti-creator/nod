@@ -26,6 +26,15 @@ export type SegurancaWorkspace = {
   appsPermitidos: readonly string[];
 };
 
+export const SEGURANCA_PADRAO: SegurancaWorkspace = {
+  dominiosPermitidos: [],
+  linkAprovacao: false,
+  criacaoBots: "todos",
+  proativas: true,
+  appsRestrito: false,
+  appsPermitidos: [],
+};
+
 const FORMA_DOMINIO = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const FORMA_APP_SLUG = /^[a-z0-9_-]{1,64}$/;
 

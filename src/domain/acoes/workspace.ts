@@ -40,4 +40,8 @@ export const ACOES_WORKSPACE = [
   { id: "workspace.passar_posse", titulo: "Passar ou assumir a posse do workspace", risco: "pessoa_confirma", cartaoNoChat: true, chat: falta },
   { id: "workspace.remover_membro", titulo: "Remover alguém do workspace", risco: "arriscada", cartaoNoChat: true, chat: falta },
   { id: "workspace.dominio", titulo: "Ligar ou desligar a entrada pelo domínio da empresa", risco: "arriscada", cartaoNoChat: true, chat: falta },
+  { id: "workspace.seguranca", titulo: "Definir políticas de segurança e apps permitidos no workspace", risco: "muda", cartaoNoChat: false, chat: falta },
+  { id: "workspace.dominios", titulo: "Definir domínios de e-mail permitidos no workspace", risco: "muda", cartaoNoChat: false, chat: falta },
+  { id: "workspace.aprovar_pedido_link", titulo: "Aprovar pedido pendente de entrada por link", risco: "muda", cartaoNoChat: false, chat: falta },
+  { id: "workspace.recusar_pedido_link", titulo: "Recusar pedido pendente de entrada por link", risco: "muda", cartaoNoChat: false, chat: falta },
 ] as const satisfies readonly DefinicaoAcao[];

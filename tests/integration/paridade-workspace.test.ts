@@ -58,6 +58,7 @@ describeIntegracao("paridade tela × chat do workspace do time (ADA-252, ADR-135
     const convite = sel.contas[0]?.convites.find((c) => c.tenantId === escopo.tenantId);
     if (!convite) throw new Error("sem convite da Rafa");
     const entrou = await m.w.aceitar(rafa, { conviteId: convite.id });
+    if ("pendente" in entrou && entrou.pendente) throw new Error("convite por e-mail não fica pendente");
     const rafaNoLeapy = entrou.sessao.escopo;
     await m.w.convidar(escopo, { emails: [BIA], papel: "admin" });
     const bot = await botNo(trx, escopo, "Faustino", o.confianca ?? "confiavel");
@@ -140,9 +141,23 @@ describeIntegracao("paridade tela × chat do workspace do time (ADA-252, ADR-135
     const vivas = ACOES_WORKSPACE.filter((a) => a.chat.estado === "vivo");
     expect(CENARIOS.map((c) => c.id).sort()).toEqual(vivas.map((a) => a.id).sort());
     for (const a of vivas) expect(a.chat).toEqual({ estado: "vivo", via: { ferramenta: "gerir_workspace" }, contrato: "tests/integration/paridade-workspace.test.ts" });
-    // As de cartão (remover, posse, domínio) e as que trocam o cookie seguem fora do chat, com a onda dona.
+    // As de cartão (remover, posse, domínio), as de segurança (onda NOD-395 até a Etapa 4) e as que trocam o cookie seguem fora do chat.
     expect(ACOES_WORKSPACE.filter((a) => a.chat.estado !== "vivo").map((a) => a.id).sort()).toEqual(
-      ["workspace.criar", "workspace.dominio", "workspace.entrar", "workspace.excluir", "workspace.passar_posse", "workspace.recusar_convite", "workspace.remover_membro", "workspace.sair", "workspace.trocar"].sort(),
+      [
+        "workspace.aprovar_pedido_link",
+        "workspace.criar",
+        "workspace.dominio",
+        "workspace.dominios",
+        "workspace.entrar",
+        "workspace.excluir",
+        "workspace.passar_posse",
+        "workspace.recusar_convite",
+        "workspace.recusar_pedido_link",
+        "workspace.remover_membro",
+        "workspace.sair",
+        "workspace.seguranca",
+        "workspace.trocar",
+      ].sort(),
     );
   });
 

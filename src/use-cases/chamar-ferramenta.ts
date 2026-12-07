@@ -35,6 +35,7 @@ import type { CasoDeUso, Deps, Services } from "./tipos.ts";
 import { sincronizarTrabalho } from "./trabalhos.ts";
 import { APPS_BUSCAR, APPS_USAR, FERRAMENTA_APPS_BUSCAR, FERRAMENTA_APPS_USAR } from "../contracts/catalogo-de-apps.ts";
 import { decidirAppsUsar, ferramentasDeAppDoPlano, itensDaBusca, respostaDaBusca } from "../domain/catalogo-de-apps.ts";
+import { appPermitidoNoWorkspace } from "../domain/workspace-seguranca.ts";
 
 /** Corpo devolvido por POST /api/interno/ferramentas/:nome (o proxy consome; src/adapters/executor/cliente-nod.ts espelha). */
 export type ResultadoChamada =
@@ -405,6 +406,8 @@ async function fase1(deps: Deps, input: EntradaChamarFerramenta, viaCatalogo: bo
   if (!conectorId) return negar("fora_do_catalogo", "ferramenta_negada");
   const conector = await deps.repos.conectores.buscar(conectorId);
   if (!conector || !conector.habilitado) return negar("capacidade_desligada", "ferramenta_negada", conectorId);
+  const seguranca = await deps.repos.segurancaWorkspace.buscar();
+  if (!appPermitidoNoWorkspace(conector.slug, seguranca)) return negar("fora_do_catalogo", "ferramenta_negada", conectorId);
   const tool = ferramenta.nome.startsWith(`${conector.slug}__`) ? ferramenta.nome.slice(conector.slug.length + 2) : ferramenta.nome;
   const concessoes = await deps.repos.concessoes.doAgente(input.agenteId);
   if (!concessoes.some((c) => c.conectorId === conectorId && c.capacidade === tool)) return negar("capacidade_desligada", "ferramenta_negada", conectorId);
@@ -539,7 +542,12 @@ const respostaDoCatalogo = (dados: unknown, erro = false): { data: SaidaFase1Cha
 async function buscarNosApps(deps: Deps, input: EntradaChamarFerramenta, plano: PlanoTurno, ferramenta: FerramentaPlano, negar: Negar, registrarChamada: (conectorId: string | null) => Promise<unknown>): Promise<{ data: SaidaFase1Chamada; events: RuntimeEvent[] }> {
   const args = (input.argumentos ?? {}) as { busca?: unknown; app?: unknown };
   if (errosDoSchema(ferramenta.schema, args).length > 0) return negar("args_invalidos", "ferramenta_negada");
-  const itens = itensDaBusca(plano, await deps.repos.conectores.listar());
+  const seg = await deps.repos.segurancaWorkspace.buscar();
+  const itens = itensDaBusca(plano, (await deps.repos.conectores.listar()).filter((c) => appPermitidoNoWorkspace(c.slug, seg)))
+    .filter((i) => {
+      const idx = i.ferramenta.indexOf("__");
+      return appPermitidoNoWorkspace(idx >= 0 ? i.ferramenta.slice(0, idx) : i.ferramenta, seg);
+    });
   await registrarChamada(null);
   return respostaDoCatalogo(respostaDaBusca({ busca: String(args.busca), app: typeof args.app === "string" ? args.app : null, itens }));
 }
@@ -553,7 +561,8 @@ async function buscarNosApps(deps: Deps, input: EntradaChamarFerramenta, plano: 
 async function usarDoCatalogo(deps: Deps, input: EntradaChamarFerramenta, plano: PlanoTurno, ferramenta: FerramentaPlano, negar: Negar): Promise<SaidaCasoDeUso<SaidaFase1Chamada>> {
   const args = (input.argumentos ?? {}) as { ferramenta?: unknown; argumentos?: unknown };
   if (errosDoSchema(ferramenta.schema, args).length > 0) return negar("args_invalidos", "ferramenta_negada");
-  const d = decidirAppsUsar({ plano, conectores: await deps.repos.conectores.listar(), pedida: String(args.ferramenta), argumentos: args.argumentos });
+  const seg = await deps.repos.segurancaWorkspace.buscar();
+  const d = decidirAppsUsar({ plano, conectores: (await deps.repos.conectores.listar()).filter((c) => appPermitidoNoWorkspace(c.slug, seg)), pedida: String(args.ferramenta), argumentos: args.argumentos });
   if ("chamar" in d) return fase1(deps, { ...input, nome: d.chamar.nome, argumentos: d.argumentos }, true);
   let events: RuntimeEvent[] = [];
   if (d.recusa?.motivo === "args_invalidos") {
