@@ -360,6 +360,7 @@ export function servicoWorkspaces(d: DepsWorkspaces) {
           pedidos: convites.filter((c) => c.pedido).length + pedidosLink.length,
           pedidosLink,
           politicas: {
+            dominiosPermitidos: seg.dominiosPermitidos,
             criacaoBots: seg.criacaoBots,
             linkAprovacao: seg.linkAprovacao,
             proativas: seg.proativas,

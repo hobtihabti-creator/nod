@@ -67,8 +67,8 @@ export type WorkspaceAtualDto = {
   pedidos: number;
   /** ADA-319: pedidos pendentes de entrada por link (só dono e admin). */
   pedidosLink?: PedidoLinkDto[];
-  /** ADA-319: políticas efetivas visíveis para adequar a UI (criação de bots e apps); edição exige dono/admin. */
-  politicas?: Pick<SegurancaWorkspaceDto, "criacaoBots" | "linkAprovacao" | "proativas" | "appsRestrito" | "appsPermitidos">;
+  /** ADA-319: políticas efetivas visíveis para adequar a UI (criação de bots, apps e domínios); edição exige dono/admin. */
+  politicas?: SegurancaWorkspaceDto;
 };
 
 export type EventoDto = { em: number; frase: string };
