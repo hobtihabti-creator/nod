@@ -1,0 +1,41 @@
+# Estado dos épicos
+
+Atualizado em 2026-12-08 · `marlonwlv/nod:main` em `f4c145a`.
+Cada lado atualiza só as linhas do próprio épico. A revisão detalhada está em `revisoes/`.
+
+| Épico | Branch | Head | Dono | Fase | Próximo passo |
+|---|---|---|---|---|---|
+| ADA-319 · Controles do admin | `frente/ada-319-controles-admin` | `65d4905` | Belucci | Código pronto, em revisão | Corrigir os itens de `revisoes/ada-319.md`, mandar os prints da Segurança ao Marlon, prints claro/escuro/390 px e vídeo |
+| ADA-326 · Galeria de bots, times e skills | `frente/ada-326-galeria-de-bots` | `36b89a0` | Pablo | Spec, divergente do Notion | Reescrever a spec a partir do Notion (`revisoes/ada-326.md`) e mandar o rascunho de tela ao Marlon |
+| ADA-327 · Bot em reuniões | `frente/ada-327-bot-em-reunioes` | `6b0304b` | Pablo | Spec, divergente do Notion | Reescrever a spec a partir do Notion (`revisoes/ada-327.md`) e propor o Recall.ai ao Marlon |
+| ADA-318 · Bot do time no Slack | nenhuma | — | ninguém | Parado | Esperar o Marlon dizer o que ainda está aberto (`revisoes/ada-318.md`) |
+
+## O que vale para os três
+
+Definição de Pronto do Notion, igual para todo épico:
+
+1. PR no `marlonwlv/nod` contra a `main`, com commits assinados (DCO) e descrição ligando ao épico.
+2. CI inteira verde, sem desligar nem pular teste.
+3. Testes novos para cada item da DoD específica.
+4. Tudo que a tela faz também funciona pela conversa com o bot.
+5. Telas conferidas contra o design system, em claro, escuro e 390 px, com prints no PR.
+6. Vídeo de até 2 min mostrando o fluxo funcionando.
+7. Revisão aprovada pelo Marlon e merge na `main`. Entregue = mergeado.
+
+Design system: cores só da base `#1c1c1c` por opacidade, azul só para o que é novo, SF Pro nos 7 tamanhos, alturas
+32/28/24, raios e sombras do DS, claro e escuro, 390 px. **Nada de componente, cor ou ícone novo sem aprovação.**
+
+## Onde os épicos se cruzam
+
+| Ponto | Quem implementa | Regra |
+|---|---|---|
+| Criar e compartilhar bot | 319 cria a trava; 326 cria caminhos novos (importar, exportar, instalar da galeria) | Todo caminho novo do 326 que cria ou compartilha bot chama `exigirCriacaoOuCompartilhamentoBot` |
+| Apps permitidos | 319 cria a lista; 326 instala pacotes que pedem apps | Pacote que pede app fora da lista é recusado com o motivo, na revisão antes de instalar |
+| Mensagens proativas | 319 cria o interruptor; 327 manda resumo depois da reunião | Pergunta ao Marlon: o resumo pedido conta como proativa? (`perguntas-marlon.md`) |
+| Recall.ai como app | 327 | Pergunta ao Marlon: entra na lista de apps permitidos do 319? |
+| Numeração | todos | Migração e ADR novos pegam o próximo número livre **na hora do merge** com o upstream, não antes |
+
+## Ordem sugerida dos PRs para o Marlon
+
+1. ADA-319 (pronto primeiro; os outros dois dependem da trava dele).
+2. ADA-326 e ADA-327, cada um já em cima da `main` com o 319 mergeado.
