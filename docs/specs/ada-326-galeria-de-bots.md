@@ -1,244 +1,327 @@
-# Galeria de bots e skills (ADA-326)
+# Galeria de bots, times e skills (ADA-326)
 
-Spec escrita em 2026-12-06, só de discovery e desenho (nenhuma linha de código de produto). O texto oficial do épico
-mora num Notion a que esta spec não teve acesso: dele só se sabe o título, "Galeria de bots/skills", o valor (R$ 450) e
-que não há protótipo. Tudo o que vai além disso está marcado como **SUPOSIÇÃO (a confirmar com o texto do Notion)** e
-volta nas [perguntas em aberto](#perguntas-em-aberto-ao-marlon).
+Spec de discovery e desenho (nenhuma linha de código de produto). Primeira versão em 2026-12-06; reescrita em 2026-12-08
+a partir do texto oficial do épico no Notion, que a primeira versão não tinha. Base: `main` em `f4c145a` (XUM-60, #519).
 
-Verificado em 2026-12-06, sobre a `main` em `63d1278` (ADA-351, #497): nenhuma linha de código, migração, rota, tela ou
-branch fala de "galeria" (a busca por `galeria|gallery` só acha `web/lib/midia.ts` e `web/lib/mascote-elemento.ts`, que
-são a galeria de mídia do chat e não têm relação); nenhum PR no upstream com "galeria" ou "ADA-326" no título; a única
-branch é esta (`frente/ada-326-galeria-de-bots`, criada da `main`).
+Verificado em 2026-12-08 sobre essa base: não há exportador de pacote em `src/` (nenhum `exportar` de bot, time ou
+pacote); o instalador do ADA-351 recusa bot e time (`src/domain/instalar-app.ts`, `prepararInstalacao`: "por enquanto o
+nod instala pelo chat só apps"); nenhuma migração, rota ou tela fala de galeria. O ADA-319 (controles do admin, branch
+`frente/ada-319-controles-admin`) ainda não está na `main` e é dependência deste épico (ver
+[Cruzamento com o ADA-319](#cruzamento-com-o-ada-319)).
 
 ## O que o épico pede
 
-O que se sabe: uma **galeria de bots e skills**.
+Texto do Notion, citado como fato.
 
-O que esta spec supõe:
+**Objetivo.** Fase 2 do open source: qualquer pessoa instala e compartilha bots, times e skills. O formato do pacote já
+existe (`nod-pacote.json`, ADR-164); faltam o importador, a revisão antes de instalar e uma galeria.
 
-1. **SUPOSIÇÃO (a confirmar com o texto do Notion):** a galeria é a seção **Bots** do Marketplace, que hoje aparece
-   desligada com "Em breve" (`web/react/marketplace/marketplace.tsx:157-158`, ao lado de "Plugins", também "Em breve").
-   Ela também aparece como atalho na tela Novo bot ("Começar de um modelo").
-2. **SUPOSIÇÃO:** "bot" na galeria é um **modelo de bot pronto**: nome, papel, missão, instruções, forma e cor, as
-   rotinas sugeridas e os apps de que ele precisa. "Usar este bot" cria um bot **da pessoa** a partir do modelo; o modelo
-   não vira um bot compartilhado, e a cópia não acompanha o modelo depois (salvo a pergunta 7).
-3. **SUPOSIÇÃO:** "skill" é um **pacote de instruções reaproveitável** (nome, descrição e o texto que ensina um jeito de
-   fazer algo: "Revisar PR no padrão do time", "Escrever no meu tom", "Resumo de reunião em 5 linhas") que a pessoa
-   **soma a um bot que já existe**, sem trocar a missão dele. Não é a skill do Claude Code do Mac da pessoa (o "/" do chat,
-   `src/contracts/comandos.ts`), que já roda pela ferramenta `Skill` e continua como está.
-4. **SUPOSIÇÃO:** nesta entrega a galeria é **curada pelo nod** (os pacotes moram no repositório, autor `nod`), grátis,
-   sem loja de terceiros nem cobrança. Publicar bots do próprio workspace e de terceiros fica para depois (pergunta 2).
-5. **SUPOSIÇÃO:** instalar **não concede nada** (ADR-164 §4): o bot nasce sem acesso a apps, e os apps do modelo viram o
-   pedido de conectar e dar acesso de sempre (`pedir_acesso`); as rotinas do modelo nascem pausadas (pergunta 4).
+**Escopo.**
+
+1. Exportar bot, time ou skill para `nod-pacote.json` (sem segredos, sem memória privada).
+2. Importar por link, arquivo ou repositório GitHub (público; privado com o GitHub conectado).
+3. Tela de revisão antes de instalar: o que vem no pacote, quais apps e permissões ele pede, e o que muda nos bots
+   existentes.
+4. Skill em todos os meus bots num passo só, com Desfazer.
+5. Galeria pública mínima: lista, busca, página do item e botão Instalar (curadoria manual por enquanto).
+6. Pelo chat: "instala este bot: `<link>`", "exporta o time Produto".
+
+**Fora do escopo.** Marketplace pago, avaliações e comentários.
+
+**Referência.** OpenMausBot v0.1.170 e v0.1.181 (templates de time, skill do GitHub, skill em todos os bots); Grok Bot
+v0.77/v0.78 (template público ou só do time).
+
+**Design.** Não há protótipo aprovado. As jornadas de compartilhar e importar (ADA-284) foram canceladas antes do
+protótipo, e a página dela no Paper está vazia. Antes de codar a tela, fazer um rascunho da revisão de instalação e da
+galeria no padrão do kit (lista em cartões, a galeria como uma página de Apps) e mandar para aprovação.
+
+**Definição de pronto (específica).**
+
+- Exportar e importar de volta o mesmo bot dá um bot equivalente (teste de ida e volta).
+- Nenhum segredo, token ou memória privada sai no pacote (teste que falha se sair).
+- Pacote inválido, ou que pede acesso não declarado, é recusado com o motivo.
+- Nada é instalado sem a confirmação na tela de revisão.
+- Importar de um repositório GitHub público funciona ponta a ponta.
+- "Skill em todos os meus bots" aplica e o Desfazer reverte tudo.
+- Galeria lista, busca e instala pelo menos 5 itens de exemplo.
+
+Vale também a definição de pronto de todo épico: PR contra a `main` com DCO, CI inteira verde, testes novos para cada
+item acima, paridade tela × chat, prints em claro, escuro e 390 px, vídeo de até 2 min.
+
+### O que o Notion não responde
+
+Ficam como decisão provisória desta spec (o jeito mais conservador) e viram pergunta no fim:
+
+- **O que é "skill".** Esta spec trata skill como um pacote novo de instruções (tipo `skill` no `nod-pacote.json`) que
+  se soma a um bot sem trocar a missão dele. Não é a skill do Claude Code do Mac (o "/" do chat, `src/contracts/comandos.ts`)
+  nem, por enquanto, o item `skill` da memória de time (ADR-172). Pergunta 13.
+- **"Por link".** Só links do GitHub (repositório, arquivo e gist), buscados com as cercas do buscador do ADA-351.
+  Qualquer https abre uma porta de SSRF que o épico não pediu. Pergunta 15.
+- **Repositório privado.** Lido com o app GitHub que a pessoa já conectou em Apps. Pergunta 16.
+- **Rotinas de um bot instalado** nascem pausadas: sem os apps conectados, rodariam e falhariam. Pergunta 17.
+- **Versão nova de um pacote instalado.** O bot instalado é uma cópia; a versão nova aparece na página do item, e
+  reinstalar passa pela revisão de novo. Pergunta 18.
 
 ## O que já existe e pode ser reaproveitado
 
 | Peça | Onde | O que serve para a galeria |
 | --- | --- | --- |
-| Lugar na tela | `web/react/marketplace/marketplace.tsx:154-161` (nav do Marketplace: Apps, Plugins "Em breve", **Bots "Em breve"**, Avançado; `IconeBots` em `pecas.tsx`) | A seção Bots já está desenhada e desligada: é onde a galeria entra |
-| Vitrine de apps | `web/react/marketplace/vitrine.tsx` (`Inicio`, `Conectados`), `src/domain/catalogo-marketplace.ts` (`mesclarCatalogo`, `categoriaEmPortugues`) | Molde de grade, categoria, busca e cartão |
-| Formato de pacote | `src/contracts/pacote.ts` (`TIPOS_PACOTE = ["app", "bot", "time"]`, `PerfilBotPacote`, `RotinaPacote`), `src/domain/pacote.ts` (`lerPacote`:283, `lerBot`:247-257, `lerRotinas`:238-245, `NUNCA_VIAJA`:27, `decidirAtualizacao`:398), ADR-164 | O pacote de **bot** já é validado (nome, título, descrição, instruções, até 10 rotinas). Ninguém o instala ainda |
-| Instalador de pacote | `src/domain/instalar-app.ts` (recusa bot e time na linha 85: "por enquanto o nod instala pelo chat só apps"), `src/use-cases/instalar-app.ts`, `src/adapters/pacotes/buscador-github.ts`, migração `0194_apps_instalados.sql` (`pacote`, `pacote_hash`, `pacote_repo`) | O caminho de ADA-351: validar, mostrar o card, gravar hash e origem. Bot reaproveita o desenho |
-| Modelos de bot prontos | `src/domain/roteiro-onboarding.ts:43-117` (`MODELOS_DE_BOT`: Atendente, Coordenador, Secretário, Revisor, cada um com missão, forma, cor, app, "pode/não pode" e três rotinas com `cron`), `src/contracts/onboarding.ts:38` (`ModeloDeBot`) | **A semente da galeria**: quatro modelos já escritos e testados no onboarding. Viram os quatro primeiros pacotes |
-| Criar bot a partir de um modelo | `src/use-cases/onboarding.ts:200-201` (`criarAgente` com o papel, a forma e a cor do modelo), `:235-244` (`criarRotinaDoOnboarding` → `criarRotinaPelaPessoa`) | O mesmo caminho, fora do onboarding |
-| Criar bot | `src/use-cases/criar-agente.ts:70` (`criarAgente`), ação `bots.criar` (`src/domain/acoes/bots.ts:23`), `src/domain/criar-bots.ts:24` (`validarBotsNovos`: nome, reservado "Nod", colisão), ADR-050 (bot novo é bot completo), ADR-104 (`criar_bots`) | Validação de nome e o bot completo |
-| Duplicar bot | `src/use-cases/duplicar-agente.ts:40` (o que viaja e o que não viaja; rotinas pausadas quando pedido ao Nod) | Regra já decidida de "cópia não herda acesso" |
-| Skill como item de time | `src/domain/memoria-de-time.ts:14` (`TipoItemDeMemoria = "memoria" \| "skill" \| "memoria_de_pasta"`), `0174_vm_do_nod_sala_memoria_de_time_passkey.sql:71-85` (`itens_memoria_time`), ADR-172 | Já existe a noção de "skill" proposta pelo bot e revisada por gente, por enquanto só no domínio |
-| Skills do Mac | `src/contracts/comandos.ts`, `src/domain/comandos.ts`, `0038_barra_de_comandos.sql` (`catalogo_comandos`), `src/domain/prompt-sistema.ts:685-686` | O que a galeria **não** é (evitar a confusão de nome) |
-| Times de bots | `src/domain/times.ts`, `src/domain/acoes/times.ts` (`times.*`, todas `vivo`), pacote tipo `time` | Galeria de time (vários bots de uma vez) é extensão natural |
-| Workspace | ADR-201 (workspace = tenant; RLS dono ou `equipe`), `src/domain/acoes/workspace.ts` | O modelo "do workspace" (fase 2) usaria `visibility = 'equipe'` |
-| Registro de ações | `src/domain/acoes/index.ts`, `src/contracts/acoes.ts:24` (`ONDAS`), `docs/paridade.md`, `docs/paridade.piso.json` (`vivo: 90`), skill `acao-no-chat` | A paridade tela × chat da seção "No chat" |
-| Cartão de app instalado | ação `paginas.instalar_app` (`src/domain/acoes/apps.ts:73-80`, `parcial`) e `paginas.permitir_app` (`nunca`), `TipoDecisao "app"` em `src/contracts/decisao.ts` | Molde do cartão "Usar este bot" pelo chat |
-| RLS | `nod_escopar_tabela` (AGENTS.md), `tests/conformidade/gate-rls.ts:15` (`EXCECOES`) | Toda tabela nova com RLS por pessoa; catálogo global evitado de propósito |
+| Formato do pacote | `src/contracts/pacote.ts` (`TIPOS_PACOTE = ["app", "bot", "time"]`, `PerfilBotPacote`, `RotinaPacote`, tetos), `src/domain/pacote.ts` (`lerPacote`, `permissoesEfetivas`, `decidirAtualizacao`, `hashPacote`, `NUNCA_VIAJA`), ADR-164 | O validador fechado por padrão: campo desconhecido e campo com nome de segredo já são recusados; memória, conversas, segredos, máquina e contas de IA nunca viajam |
+| Buscador do GitHub | `src/adapters/pacotes/buscador-github.ts` (só `raw.githubusercontent.com`, sem redirect, teto de bytes e de tempo) | A importação por repositório e por link do GitHub |
+| Instalar app pelo chat | `src/domain/instalar-app.ts` (`prepararInstalacao`), `src/use-cases/instalar-app.ts` (`conferirInstalarApp`, `concluirInstalarApp`: busca fora da transação, cria a proposta e a decisão `app`), migração `0194_apps_instalados.sql` (`pacote`, `pacote_hash`, `pacote_repo`), ação `paginas.instalar_app` | O molde do caminho do chat: buscar fora da transação, validar, mostrar o cartão, gravar hash e origem |
+| Modelos de bot prontos | `src/domain/roteiro-onboarding.ts` (`MODELOS_DE_BOT`: Atendente, Coordenador, Secretário, Revisor), `src/contracts/onboarding.ts` (`ModeloDeBot`) | A semente da galeria: quatro modelos já escritos e testados no onboarding |
+| Criar e duplicar bot | `src/use-cases/criar-agente.ts` (`criarAgente`), `src/use-cases/duplicar-agente.ts` (o que viaja e o que não viaja), ações `bots.criar` e `bots.duplicar` (`src/domain/acoes/bots.ts`), `src/domain/criar-bots.ts` (`validarBotsNovos`), ADR-050 | Instalar um bot é criar um bot completo; a regra "cópia não herda acesso" já está decidida |
+| Times | `src/domain/times.ts`, `src/domain/acoes/times.ts` (`times.criar` e os outros, todos `vivo`) | Instalar e exportar um time reaproveita a criação de time |
+| Skill como item de time | `src/domain/memoria-de-time.ts` (`TipoItemDeMemoria` com `"skill"`), `0174_vm_do_nod_sala_memoria_de_time_passkey.sql` (`itens_memoria_time`), ADR-172 | Outra noção de "skill" que já existe (pergunta 13) |
+| Marketplace | `web/react/marketplace/marketplace.tsx` (nav com Apps, Plugins "Em breve", Bots "Em breve", Avançado), `web/react/marketplace/vitrine.tsx` (`Inicio`, `Conectados`), `src/domain/catalogo-marketplace.ts` | A galeria é "uma página de Apps": a seção Bots, hoje desligada, é o lugar |
+| Registro de ações | `src/domain/acoes/index.ts`, `src/contracts/acoes.ts` (`ONDAS`), `docs/paridade.md`, `docs/paridade.piso.json` (`vivo: 95` na base), skill `acao-no-chat` | A paridade tela × chat |
+| Decisão (cartão) | `src/contracts/decisao.ts` (`TipoDecisao`, com `"app"` do ADA-351), `web/lib/card-proposta.ts` (`cardProposta`) | O cartão "Instalar" pelo chat |
+| RLS | `nod_escopar_tabela` (AGENTS.md), `tests/conformidade/gate-rls.ts` | Toda tabela nova com RLS por pessoa |
+
+Componentes do Marketplace que estão na lista de legados de `docs/design-system/componentes.md` e **não** entram em
+código novo: os ícones `IconeBots`, `IconeApps` e afins de `pecas.tsx` e o `Segmentado` do Marketplace (sem substituto).
 
 ## O que muda
 
 ### Visão
 
-1. **Marketplace › Bots** liga a seção. Duas abas: **Bots** (modelos de bot) e **Skills**. Grade de cartões com mascote
-   (forma e cor), nome, papel, uma linha do que faz, os apps de que precisa (logos) e a etiqueta "do nod". Busca e
-   categorias (Clientes, Time, Agenda, Código e as que vierem).
-2. **Página do modelo**: missão, "O que pode / O que não faz sem você", as rotinas sugeridas e os apps. Botão
-   **Usar este bot**. Se a pessoa já tem um bot vindo do mesmo modelo, a página diz "Você já usa: Atendente" com o link,
-   e o botão vira **Usar de novo** (cria outro, com o nome livre seguinte, como no Duplicar).
-3. **Usar este bot**: cria o bot na hora (perfil confirmado, sem passar pela entrevista da criação), abre a conversa dele
-   com uma saudação persistida (como a ADR-033, sem gastar turno) que lista o que falta: conectar os apps do modelo
-   (o cartão de sempre, `pedir_acesso` com capacidades vazias) e ligar as rotinas (nascem pausadas, cada uma com
-   "Ligar").
-4. **Página da skill**: o que ela ensina, um exemplo e **Adicionar a um bot** (escolhe o bot). No perfil do bot, uma
-   seção **Skills** lista as que ele tem, com **Remover**. A skill entra nas instruções do bot no turno seguinte.
-5. **Novo bot** (`web/react/telas/novo-bot.tsx:62-64`) ganha a linha **"Começar de um modelo"**, que abre a galeria.
+1. **Exportar.** No menu "…" do bot, do time e da skill, a linha **Exportar**. Sai um `nod-pacote.json` para baixar.
+   Antes de baixar, a pessoa vê o que vai no arquivo e o que ficou de fora (memória, conversas, acessos, credenciais).
+2. **Importar.** Em Marketplace › Bots, **Importar**: colar um link do GitHub, escolher um arquivo ou dizer o
+   repositório (`dono/repo`, com pasta opcional). Pelo chat, o mesmo com o link ou o arquivo anexado.
+3. **Revisão antes de instalar.** Toda instalação, de qualquer origem (link, arquivo, repositório, galeria, chat), para
+   na revisão: o que vem (bots, time, skill, rotinas), os apps e as permissões pedidas, e o que muda nos bots que a pessoa
+   já tem (nome repetido vira cópia com nome livre; skill: em quais bots entra). Só **Instalar** na revisão instala.
+4. **Skill em todos os meus bots.** Na revisão de uma skill, a escolha é "num bot" ou **"em todos os meus bots"** (todos
+   os bots da pessoa, menos o Nod). Depois de aplicar, o aviso traz **Desfazer**, que tira a skill de todos de uma vez.
+   No perfil do bot, a seção **Skills** lista as que ele tem, com Remover.
+5. **Galeria.** Marketplace › Bots liga a seção: lista em cartões, busca, página do item com **Instalar**. Os itens são
+   pacotes do autor `nod` no repositório (curadoria manual = PR no nod), pelo menos 5 na estreia (pergunta 14).
 
-### Tabelas e migrações (só aditivas, RLS por pessoa)
+### Tabelas e migração (só aditivas, RLS por pessoa)
 
-O **catálogo não vai para o banco**: os modelos e as skills do nod são arquivos `nod-pacote.json` no repositório
-(`pacotes/galeria/bots/<nome>/` e `pacotes/galeria/skills/<nome>/`), lidos e validados por `lerPacote` na subida do
-servidor, como o Canvas (`pacotes/canvas/nod-pacote.json`). Assim não nasce tabela global (que pediria exceção em
-`gate-rls.ts`), o catálogo é revisado no PR e a versão do modelo anda com a do nod.
+O catálogo da galeria **não vai para o banco**: são arquivos `nod-pacote.json` em `pacotes/galeria/<nome>/`, lidos e
+validados por `lerPacote` na subida do servidor, como o Canvas (`pacotes/canvas/nod-pacote.json`). Não nasce tabela
+global nem exceção em `gate-rls.ts`, e o catálogo é revisado no PR.
 
-Migração `0195_galeria_de_bots.sql` (o número é o próximo livre na data; conferir na hora):
+Migração nova com o próximo número livre no merge com o upstream (hoje a última da `main` é a 0202 e o ADA-319 usa a
+0203), com `-- ROLLBACK:` completo e a prova de `tests/conformidade/rollback-ida-e-volta.test.ts`:
 
-1. `ALTER TABLE agentes ADD COLUMN modelo_slug text, ADD COLUMN modelo_versao text, ADD COLUMN modelo_hash text` (nulos;
-   CHECK de formato como o `pacote_hash` da 0194). Diz de que modelo o bot veio, para "Você já usa" e para a atualização
-   (o gatilho "a versão instalada ainda não é gravada" da ADR-164). `agentes` já tem RLS; nada muda nas policies.
-2. Tabela nova `skills_do_bot` com `SELECT nod_escopar_tabela('skills_do_bot')`:
-   `id uuid`, `agente_id uuid` (FK `(tenant_id, agente_id)` → `agentes`, `ON DELETE CASCADE`), `slug text`, `versao text`,
-   `hash text`, `nome text`, `instrucoes text` (até `TETO_INSTRUCOES`, a cópia do texto do pacote no momento da adição),
-   `criado_em`, `removido_em` (remoção suave, para o Desfazer). `UNIQUE (tenant_id, agente_id, slug) WHERE removido_em IS
-   NULL`. Teto de skills ativas por bot: 5 (definido aqui, a confirmar).
-3. `-- ROLLBACK:` que tira a tabela e as três colunas (a prova de ida e volta é `rollback-ida-e-volta.test.ts`).
+1. `ALTER TABLE agentes ADD COLUMN pacote_slug text, ADD COLUMN pacote_versao text, ADD COLUMN pacote_hash text`
+   (nulos, CHECK de formato como o `pacote_hash` da 0194): de que pacote o bot veio. Atende o gatilho "a versão
+   instalada ainda não é gravada" da ADR-164.
+2. Tabela `pacotes_em_revisao` com `nod_escopar_tabela`: `id`, `origem` (`link`, `arquivo`, `github`, `galeria`),
+   `referencia` (o link ou `dono/repo[/pasta]`, sem query string), `pacote jsonb` (já validado), `hash`, `criado_em`,
+   `expira_em` (1 h), `instalado_em`. É o que garante "nada instala sem a revisão": instalar recebe o `id` e o `hash`
+   desta linha, nunca um pacote novo.
+3. Tabela `skills_do_bot` com `nod_escopar_tabela`: `id`, `agente_id` (FK `(tenant_id, agente_id)` → `agentes`,
+   `ON DELETE CASCADE`), `slug`, `versao`, `hash`, `nome`, `instrucoes` (cópia do pacote, até `TETO_INSTRUCOES`),
+   `lote_id` (o mesmo para todas as linhas de um "em todos os meus bots"), `criado_em`, `removido_em` (remoção suave, para
+   o Desfazer). `UNIQUE (tenant_id, agente_id, slug) WHERE removido_em IS NULL`. Teto de 5 skills ativas por bot
+   (definido aqui).
 
 ### Contratos
 
-- `src/contracts/pacote.ts`: **tipo `skill`** em `TIPOS_PACOTE` com o campo `skill { nome, descricao, instrucoes,
-  exemplo? }`; e, no perfil de bot, os campos **opcionais** que faltam para um modelo virar bot de verdade: `forma`,
-  `cor`, `categoria` e, por rotina, `cron` e `fuso` (hoje `RotinaPacote.quando` é texto livre, `src/domain/pacote.ts:242`,
-  e não vira agenda). Campo novo opcional não muda o `formato: 1` (ADR-164, gatilhos); tipo novo pede a emenda da ADR.
-- `src/contracts/galeria.ts` (novo): `ModeloDaGaleria` e `SkillDaGaleria` (o que a tela mostra, sem as instruções
-  inteiras), `CategoriaGaleria`.
+- `src/contracts/pacote.ts`: tipo **`skill`** em `TIPOS_PACOTE`, com `skill { nome, descricao, instrucoes }`; no perfil
+  de bot, os campos opcionais `forma` e `cor`, e por rotina `cron` e `fuso` opcionais (hoje `RotinaPacote.quando` é texto
+  livre e não vira agenda). Campo novo opcional não muda `formato: 1`; tipo novo pede emenda da ADR-164.
+- `src/contracts/galeria.ts` (novo): `ItemDaGaleria` (o que a lista mostra, sem as instruções inteiras),
+  `RevisaoDePacoteDto` (o que vem, apps e permissões, o que muda, recusas) e `OrigemPacote`.
 
-### Casos de uso no domínio puro
+### Domínio puro (`src/domain/pacotes/`)
 
-- `src/domain/galeria.ts` (novo, puro): `catalogoDaGaleria(pacotes)` (só pacotes válidos do autor `nod`, ordenados por
-  categoria), `buscarNaGaleria(catalogo, termo)` (sem acento, por nome, papel e descrição), `botDoModelo(modelo,
-  nomesExistentes)` (perfil limpo pelo `validarBotsNovos` e nome livre por `nomeDaCopia` quando colide),
-  `rotinasDoModelo(modelo)` (rotinas pausadas com o `cron`), `podeAdicionarSkill(bot, skills, slug)` (teto, repetida,
-  bot do Nod não leva skill), `instrucoesComSkills(descricao, skills)` (o bloco que vai ao prompt, com teto de tamanho).
-- `src/domain/roteiro-onboarding.ts`: `MODELOS_DE_BOT` passa a ler os quatro pacotes (uma fonte só). O teste de
-  contrato amarra os dois, como `pacote-canvas.test.ts` amarra o Canvas.
-- `src/domain/prompt-sistema.ts`: uma seção "Skills deste bot" na parte **estável** do prompt, depois da missão. Muda o
-  prompt de referência (`npm run prompt:referencia`, diff revisado no PR).
+Sem I/O, `agora` por parâmetro, testado em `tests/unit/domain/pacotes/`.
+
+- `exportar.ts`: `pacoteDoBot(bot, rotinas, acessos)`, `pacoteDoTime(time, bots)`, `pacoteDaSkill(skill)`. Montam o
+  pacote **por lista do que entra** (nome, título, descrição, instruções, forma, cor, rotinas com `cron`, e os apps como
+  `apps_conectados` com slug e nível), nunca copiando o objeto do banco. Credencial, memória, conversa, máquina e conta de
+  IA não têm campo de onde sair. O resultado passa por `lerPacote` antes de sair: se o próprio validador recusa, a
+  exportação falha com o motivo.
+- `origem.ts`: do texto colado para a origem. Link do GitHub (`github.com/dono/repo[/tree/ramo/pasta]`,
+  `github.com/.../blob/.../nod-pacote.json`, `gist.github.com/...`) vira a URL raw que o buscador aceita; `dono/repo`
+  também. Qualquer outro link é recusado (`pacote_origem_invalida`).
+- `revisao.ts`: `revisarPacote(pacote, contexto)` devolve a revisão ou as recusas. Recusa com motivo: pacote inválido
+  (os problemas de `lerPacote`, até 5); **acesso não declarado** (ferramenta num pacote que não é `nativo`, `implica`
+  para permissão não pedida, rotina ou instrução que cita um app do catálogo que não está em `apps_conectados`); pacote
+  pago (fora do escopo); `nodMinimo` maior que este nod; app fora da lista do workspace (ADA-319). O que muda nos bots
+  existentes: nome repetido vira o nome livre seguinte (`nomeDaCopia`, como o Duplicar); skill: lista dos bots que a
+  recebem e os que já a têm (ficam como estão).
+- `skills.ts`: `podeAdicionarSkill(bot, skills, slug)` (teto, repetida, o Nod não leva skill) e
+  `instrucoesComSkills(descricao, skills)` (o bloco que vai ao prompt, com teto de tamanho).
+- `galeria.ts`: `catalogoDaGaleria(pacotes)` (só pacotes válidos do autor `nod`) e `buscarNaGaleria(catalogo, termo)`
+  (sem acento, por nome, título e descrição).
+- `src/domain/roteiro-onboarding.ts`: `MODELOS_DE_BOT` passa a ler os pacotes da galeria (uma fonte só), com um teste de
+  contrato que amarra os dois, como `pacote-canvas.test.ts` amarra o Canvas.
+- `src/domain/prompt-sistema.ts`: seção "Skills deste bot" na parte estável do prompt, depois da missão. Muda o prompt de
+  referência (`npm run prompt:referencia`, diff revisado no PR).
+
+### Casos de uso (`src/use-cases/pacotes/`)
+
+- `exportarPacote`: confere a trava do ADA-319, monta o pacote e grava o arquivo como anexo (na tela, para baixar; no
+  chat, na conversa).
+- `revisarPacote`: busca **fora da transação** (como `concluirInstalarApp`), valida, monta a revisão e grava em
+  `pacotes_em_revisao`. Pelo chat, cria a decisão `pacote` com a revisão no cartão.
+- `instalarPacote(id, hash, escolhas)`: só instala uma linha de `pacotes_em_revisao` não vencida e não instalada, com o
+  mesmo hash. Bot: `criarAgente` (perfil confirmado, sem acesso nenhum, rotinas pausadas, `pacote_*` gravados) e os apps
+  do pacote viram o pedido de acesso de sempre (`pedir_acesso`), nunca concessão. Time: os bots e as seções. Skill: as
+  linhas em `skills_do_bot`, com um `lote_id` quando é "em todos".
+- `removerSkill` e `desfazerLoteDeSkill(lote_id)`: remoção suave; o Desfazer tira todas as linhas do lote numa transação.
 
 ### Rotas
 
 | Método e caminho | Ação (`Rota.acao`) | O que faz |
 | --- | --- | --- |
-| `GET /galeria` | (leitura, sem ação) | Catálogo: modelos e skills, com "você já usa" por modelo |
-| `GET /galeria/:slug` | (leitura) | Página de um modelo ou skill |
-| `POST /galeria/bots/:slug/usar` | `galeria.usar_bot` | Cria o bot do modelo (perfil, rotinas pausadas, saudação com o que falta) |
-| `POST /agentes/:id/skills` | `galeria.adicionar_skill` | Soma uma skill da galeria ao bot |
-| `DELETE /agentes/:id/skills/:sid` | `galeria.remover_skill` | Tira a skill (suave, com Desfazer) |
-| `POST /agentes/:id/skills/:sid/restaurar` | `galeria.restaurar_skill` | O Desfazer |
-
-O `:slug` tem `/` (`nod/atendente`): no path vai como `nod--atendente` ou com o autor em segmento próprio, a decidir no
-plano (o roteador recusa id fora de uuid com 404 só nos grupos `id`/`mid`).
+| `POST /pacotes/exportar` | `pacotes.exportar` | Corpo `{tipo, id}`. Devolve o arquivo e o resumo do que ficou de fora |
+| `POST /pacotes/revisoes` | `pacotes.revisar` | Corpo `{origem, referencia}` ou o arquivo. Busca, valida e devolve a revisão |
+| `GET /pacotes/revisoes/:id` | (leitura) | A revisão gravada |
+| `POST /pacotes/revisoes/:id/instalar` | `pacotes.instalar` | Corpo `{hash, alvo?}` (`alvo` da skill: um bot ou `todos`) |
+| `GET /galeria`, `GET /galeria/:nome` | (leitura) | Lista, busca (`?q=`) e página do item. Instalar da galeria é `POST /pacotes/revisoes` com `origem: "galeria"` |
+| `DELETE /agentes/:id/skills/:sid` | `skills.remover` | Tira uma skill de um bot |
+| `POST /skills/lotes/:lote/desfazer` | `skills.desfazer` | O Desfazer do "em todos os meus bots" |
 
 ### Telas
 
-- `web/react/marketplace/`: a seção Bots deixa de ser `aria-disabled`; arquivos novos `galeria.tsx` (grade e abas),
-  `modelo-da-galeria.tsx` (página do modelo) e `skill-da-galeria.tsx`; tipos em `tipos.ts`; o simulador
-  (`simulado.ts`) ganha os estados da galeria.
-- Perfil do bot: a seção Skills (lista, Remover com Desfazer).
-- Novo bot: a linha "Começar de um modelo".
-- Só componentes do design system atual (`docs/design-system/componentes.md`), tokens de `web/tokens.css`, alvos de
-  toque de 44 px no celular (ADR-094).
+Sem protótipo. **Cada item abaixo vai em print (claro, escuro e 390 px) para aprovação do Marlon antes do código**,
+com o rascunho que o Notion pede (lista em cartões, a galeria como uma página de Apps):
 
-### No chat
+1. **Galeria** em Marketplace › Bots: a seção deixa de ser `aria-disabled`; lista em cartões no molde da vitrine de Apps
+   (`vitrine.tsx`), busca, página do item. A separação entre bots, times e skills pede um segmentado, e o segmentado não
+   tem padrão definido (`segmentado` e `Segmentado` são legados sem substituto): **pedido de aprovação**.
+2. **Importar** (link, arquivo, repositório): diálogo React do design system (`confirmarNoReact` como base, sem o
+   `bt pri`).
+3. **Revisão antes de instalar**: lista em cartões; os pedidos de app e permissão em `linhaConfig`; recusa em
+   `avisoErro`; o botão Instalar em pílula. Peça central do épico: **pedido de aprovação**.
+4. **Exportar**: a linha no menu "…" (`MenuAncorado`) e o resumo do que vai e do que fica de fora antes de baixar.
+5. **Seção Skills no perfil do bot** (`grupoConfig` e `linhaConfig`, Remover no menu "…") e o aviso com **Desfazer**
+   depois de "em todos os meus bots".
+6. **Cartão do chat** "Instalar" (`cardProposta`, com Detalhes recolhido mostrando a revisão).
+
+Nenhum ícone novo: se a galeria pedir ícone de bot, time ou skill, entra no pedido de aprovação.
+
+## No chat
 
 | Ação (id) | O que faz | Risco | cartaoNoChat | Estado | Em que bot |
 | --- | --- | --- | --- | --- | --- |
-| `galeria.usar_bot` | Criar um bot a partir de um modelo da galeria | muda | não | vivo | só o Nod, em conversa e criação (pelo `gerir_bots`, tipo `usar_modelo` no lote); nos outros bots, pela ferramenta nova `galeria` |
-| `galeria.adicionar_skill` | Somar uma skill da galeria a um bot | muda (vira cartão depois de conteúdo de fora) | não | vivo | todos, em conversa e criação (ferramenta `galeria`) |
-| `galeria.remover_skill` | Tirar uma skill de um bot | muda | não | vivo | todos, em conversa e criação |
-| `galeria.restaurar_skill` | Desfazer a remoção | muda | não | vivo | todos, em conversa e criação |
+| `pacotes.exportar` | Exportar um bot, time ou skill para `nod-pacote.json` | muda | não | vivo | todos, em conversa (ferramenta nova `pacotes`, acao `exportar`) |
+| `pacotes.revisar` | Buscar um pacote (link, arquivo, repositório, galeria) e mostrar a revisão | muda | não | vivo | todos, em conversa (`pacotes`, acao `revisar`) |
+| `pacotes.instalar` | Instalar um pacote revisado | pessoa_confirma | sim | vivo | todos, em conversa (o cartão da revisão) |
+| `skills.remover` | Tirar uma skill de um bot | muda | não | vivo | todos, em conversa e criação (`pacotes`, acao `remover_skill`) |
+| `skills.desfazer` | Desfazer o "em todos os meus bots" | muda | não | vivo | todos, em conversa e criação (`pacotes`, acao `desfazer_skill`) |
 
-Ver a galeria é leitura: a ferramenta `galeria` tem `buscar` (o mesmo `buscarNaGaleria` da tela) e não entra no
-registro (não muda nada).
+Ver a galeria é leitura: a ferramenta `pacotes` tem `buscar` (o mesmo `buscarNaGaleria` da tela) e não entra no
+registro.
 
 **Como a pessoa pede:**
-- "Me cria um bot de atendimento igual ao modelo da galeria."
-- "Tem algum bot pronto para acompanhar o time? Usa esse."
-- "Adiciona a skill de revisar PR no Revisor." / "Tira essa skill de resumo da Secretária."
+- "Instala este bot: github.com/fulano/bot-atendente."
+- "Exporta o time Produto."
+- "Põe a skill de revisar PR em todos os meus bots." / "Desfaz isso." / "Tira essa skill da Secretária."
 
-**O cartão:** `cartaoNoChat` é declarativo. O cartão que aparece sai do risco × modo: as quatro são `muda` e seguem o
-modo do bot. No lote do `gerir_bots`, `galeria.usar_bot` segue o `bots.criar` (sem cartão).
-**Risco:** usar um modelo cria um bot sem acesso nenhum e com as rotinas pausadas, como o `bots.criar`: é `muda`. Somar
-uma skill muda as instruções do bot, como editar a descrição (`bots.editar`, que vira cartão depois de conteúdo de
-fora): `galeria.adicionar_skill` leva `deFora` e vira cartão depois de conteúdo de fora (cerca 3 da ADR-082). Quando
-entrar skill de terceiro (fase 2), ela passa a `arriscada`.
+**O cartão:** `cartaoNoChat` é declarativo. `pacotes.instalar` é `pessoa_confirma`: o cartão sai sempre, também em
+"Ignorar todas as aprovações", porque o épico diz que nada instala sem a confirmação na revisão. As outras quatro são
+`muda` e seguem o modo do bot.
+
+**Risco:** instalar põe instrução de fora em bots da pessoa: só ela confirma. Revisar só busca e mostra. Exportar não
+muda nada na conta, mas leva instruções para um arquivo: `muda`, e depois de conteúdo de fora (cerca 3 da ADR-082) vira
+cartão. Remover e desfazer só reduzem efeito.
 
 - [ ] Dá para fazer pelo chat com qualquer bot: a mesma ação pela tela e pelo chat chega ao mesmo estado, com o
   cartão que o risco e o modo pedem.
 
+O piso de `docs/paridade.piso.json` sobe 5 sobre o da `main` no merge, no PR que ligar as ações.
+
+## Cruzamento com o ADA-319
+
+- Todo caminho deste épico que cria ou compartilha bot chama `exigirCriacaoOuCompartilhamentoBot`
+  (`src/use-cases/politica-workspace.ts` na branch do ADA-319): instalar bot ou time (de qualquer origem, inclusive a
+  galeria) e exportar. Instalar bot já passa por `criarAgente`, que o ADA-319 trava; exportar chama a trava ele mesmo.
+  Se exportar conta como "compartilhar" é a pergunta 6, do ADA-319.
+- Pacote que pede app fora da lista do workspace é recusado na revisão, com o motivo, antes de instalar
+  (`appPermitidoNoWorkspace`, `src/domain/workspace-seguranca.ts` na branch do ADA-319).
+- Ordem de merge: este PR depende do ADA-319 na `main`. Até lá, a branch não chama as duas funções.
+
 ## Pede ADR?
 
-Sim. Rascunho:
+Sim, com o próximo número livre no merge (hoje a `main` vai até a ADR-204). Rascunho:
 
-**ADR-202 — A galeria de bots e skills: modelos curados no repositório, usar cria um bot da pessoa sem conceder nada**
-(emenda a ADR-164; usa a ADR-050 e a ADR-135).
+**ADR-NNN — Exportar, importar e a galeria de pacotes: revisão obrigatória, nada concedido** (emenda a ADR-164; usa a
+ADR-050 e a ADR-135).
 
-1. O catálogo da galeria são pacotes `nod-pacote.json` do autor `nod` no repositório, validados por `lerPacote` na
-   subida; não há tabela de catálogo nem loja de terceiros nesta versão.
-2. O pacote ganha o tipo `skill` e, no perfil de bot, os campos opcionais `forma`, `cor`, `categoria` e `cron`/`fuso` nas
-   rotinas (formato continua 1).
-3. Usar um modelo cria um bot da pessoa (cópia, não vínculo): perfil confirmado, sem acessos, rotinas pausadas; o bot
-   guarda `modelo_slug`, `modelo_versao` e `modelo_hash`.
-4. Skill é texto de instrução copiado para `skills_do_bot` e somado à parte estável do prompt, com teto por bot; não é
-   a skill do Claude Code do Mac.
-5. Gatilhos: (a) pedido de publicar bots do workspace ou de terceiros → assinatura por autor e revisão antes de
-   publicar (o gatilho da ADR-164); (b) a parte estável do prompt crescer mais de 10% por causa das skills → skills sob
-   demanda, como o catálogo de apps da ADR-198; (c) mais de 30 modelos → catálogo fora do código.
+1. Exportar monta o pacote por lista do que entra e o passa por `lerPacote`; memória, conversa, credencial, máquina e
+   conta de IA não têm campo de onde sair.
+2. Importar aceita GitHub (repositório, arquivo, gist), arquivo e a galeria. Toda origem para em `pacotes_em_revisao`, e
+   instalar só aceita o `id` e o `hash` revisados (`pessoa_confirma`).
+3. O pacote ganha o tipo `skill` e, no bot, os campos opcionais `forma`, `cor`, `cron` e `fuso` (formato continua 1).
+4. Instalar cria cópias da pessoa, sem acesso e com rotinas pausadas; o bot guarda `pacote_slug`, `pacote_versao` e
+   `pacote_hash`.
+5. A galeria são pacotes do autor `nod` no repositório; curadoria é PR.
+6. Gatilhos: pacote de terceiro na galeria → assinatura por autor (o gatilho da ADR-164); a parte estável do prompt
+   crescer mais de 10% por causa das skills → skills sob demanda; mais de 30 itens → catálogo fora do código.
 
 ## Plano de testes
 
-- **Unit** (`tests/unit/domain/galeria.test.ts`): catálogo só com pacotes válidos do autor `nod`; busca sem acento;
-  nome livre quando colide e recusa de "Nod"; rotinas pausadas com o `cron`; teto e repetição de skill; bloco das skills
-  com teto. `tests/unit/domain/pacote.test.ts`: tipo `skill` e os campos novos aceitos, campo desconhecido segue
-  recusado, `NUNCA_VIAJA` segue valendo. Contrato `pacote-galeria.test.ts`: os quatro modelos batem com o que o
-  onboarding mostra, com um mutante que prova que divergir quebra. Prompt de referência com um cenário "bot com duas
-  skills". Componentes (`tests/unit/**/*.test.tsx`, happy-dom): a grade, a página do modelo, a seção Skills.
-- **Integration** (Postgres real, `withRollback`): `tests/integration/paridade-galeria.test.ts` (tela e chat → mesmo
-  estado no banco, para as quatro ações); usar modelo cria bot sem concessão e rotinas pausadas; skill de outra pessoa
-  não aparece (RLS); remover e restaurar.
-- **Conformidade**: `rls.test.ts` cobre `skills_do_bot`; `rollback-ida-e-volta.test.ts` cobre a 0195;
-  `paridade.test.ts` com o piso subindo 4 (`docs/paridade.piso.json` 90 → 94) e `npm run paridade`.
-- **E2E** (`npm run e2e:fumaca`, catcher, custo zero): uma jornada "usar modelo → conectar app → ligar rotina".
-- **Fuzz das ações**: as quatro entram no `fuzz-acoes.test.ts` com semente de dados (como o app de pacote no #497).
-- **Navegador**: `qa-pelas-acoes.test.ts` e a skill `qa-ponta-a-ponta` na galeria (os dois caminhos de cada ação).
-- **Evidência visual**: prints da galeria, da página do modelo, da seção Skills e da linha do Novo bot em **claro**,
-  **escuro** e **390 px** (celular); `node scripts/alvos-44px/rodar.ts claro|escuro` limpo.
-- **Vídeo de até 2 min** (definição de pronto): abrir Marketplace › Bots, usar o Atendente, conectar o Gmail, ligar uma
-  rotina, adicionar uma skill a outro bot, e o mesmo pedido pelo chat.
+Uma linha por item da definição de pronto específica:
+
+| Item da DoD | Teste | Modo |
+| --- | --- | --- |
+| Exportar e importar de volta dá um bot equivalente | `tests/integration/pacotes-ida-e-volta.test.ts`: exporta um bot com rotinas e apps, importa, instala e compara perfil, rotinas (pausadas) e pedidos de acesso; o mesmo para um time e uma skill | integration |
+| Nenhum segredo, token ou memória privada sai | `tests/integration/pacotes-sem-segredo.test.ts`: bot com memória, conversa, credencial no cofre e concessão com token; o arquivo exportado não contém nenhum desses valores (busca pelos textos semeados). Mutante: incluir a memória em `pacoteDoBot` faz o teste falhar. Mais `tests/unit/domain/pacotes/exportar.test.ts` | integration + unit |
+| Pacote inválido ou com acesso não declarado é recusado com o motivo | `tests/unit/domain/pacotes/revisao.test.ts`: JSON quebrado, campo desconhecido, campo de segredo, ferramenta fora de `nativo`, `implica` sem a permissão, rotina que cita app fora de `apps_conectados`, pago, `nodMinimo` alto; cada um com o motivo | unit |
+| Nada instala sem a confirmação na revisão | `tests/integration/pacotes-revisao.test.ts`: instalar sem revisão, com hash diferente, revisão vencida ou já instalada → recusado; pelo chat, sem o cartão aprovado nada é criado, também em "Ignorar todas as aprovações" | integration |
+| Importar de um repositório GitHub público ponta a ponta | `tests/concurrency/pacotes-github-e2e.test.ts`: servidor completo com `fetch` falso do raw do GitHub, chat "instala este bot: <link>" → cartão → aprovar → bot criado. E um roteiro manual com um repositório público de verdade, no vídeo | concurrency |
+| Skill em todos os bots aplica e o Desfazer reverte tudo | `tests/integration/skills-em-todos.test.ts`: aplica em N bots (o Nod fica de fora, quem já tinha fica igual), Desfazer tira todas as do lote e nenhuma outra | integration |
+| Galeria lista, busca e instala pelo menos 5 itens | `tests/unit/domain/pacotes/galeria.test.ts` (catálogo com os 5 itens válidos, busca sem acento) e `tests/integration/galeria-instalar.test.ts` (instala cada um dos 5 pela revisão) | unit + integration |
+
+E as catracas do repositório:
+
+- `tests/conformidade/rls.test.ts` cobre `pacotes_em_revisao` e `skills_do_bot`; `rollback-ida-e-volta.test.ts` cobre a
+  migração; `paridade.test.ts` com o piso novo.
+- `tests/integration/paridade-pacotes.test.ts`: tela e chat chegam ao mesmo estado, para as cinco ações.
+- `tests/unit/domain/pacote.test.ts`: o tipo `skill` e os campos novos aceitos, campo desconhecido segue recusado.
+- `tests/unit/domain/pacote-galeria.test.ts`: os modelos do onboarding batem com os pacotes, com um mutante.
+- Prompt de referência com o cenário "bot com duas skills".
+- `fuzz-acoes.test.ts` com as cinco ações; `qa-pelas-acoes.test.ts` nos dois caminhos.
+- Componentes (`tests/unit/**/*.test.tsx`): galeria, revisão, seção Skills.
+- Evidência: prints da galeria, da revisão, do importar, do exportar e da seção Skills em claro, escuro e 390 px;
+  `node scripts/alvos-44px/rodar.ts claro|escuro` limpo; vídeo de até 2 min (importar do GitHub pelo chat, revisar,
+  instalar; exportar o time; skill em todos e Desfazer).
 
 ## Riscos
 
-- **Escopo errado**: o texto do Notion pode pedir outra coisa (loja de terceiros, cobrança, skills do Claude Code).
-  Mitigação: as perguntas abaixo antes de qualquer código.
-- **Skill é instrução que entra no prompt**: texto de terceiro seria injeção. Mitigação: só skills do nod nesta versão;
-  a de terceiro (fase 2) espera assinatura e revisão (gatilho da ADR-164) e vira `arriscada`.
-- **Prompt maior**: cada skill soma na parte estável; o teste de referência falha acima de 10%. Mitigação: teto por
-  skill e por bot; gatilho para skills sob demanda.
-- **Nome "skill" ambíguo** com o "/" do chat (skills do Mac) e com o item `skill` da memória de time (ADR-172).
-  Mitigação: nome na tela a decidir (pergunta 1).
-- **Rotina que roda sem acesso**: rotina ativa sem o app conectado falha em toda janela. Mitigação: nascem pausadas.
-- **Duas fontes dos modelos** (onboarding e galeria) divergindo. Mitigação: uma fonte só e o teste de contrato.
-- **Pacote do bot não tem todos os campos** (forma, cor, cron): exige mexer no formato 1, que é contrato público.
-- **Workspace** (ADR-201): o modelo "do time" vira pedido logo; sem desenho agora, alguém faz por fora.
+- **Skill é instrução que entra no prompt.** Pacote de fora é injeção em potencial. Mitigação: a revisão mostra as
+  instruções inteiras, instalar é `pessoa_confirma`, e o texto passa pelas regras de `lerPacote` (sem bidi nem
+  invisíveis).
+- **SSRF e pacote enorme.** Mitigação: só GitHub, sem redirect, teto de bytes e de tempo (buscador do ADA-351).
+- **Exportar vaza o que não devia.** Mitigação: exportar por lista do que entra, o teste com valores semeados e o
+  mutante.
+- **Prompt maior.** Cada skill soma na parte estável; o teste de referência falha acima de 10%. Mitigação: teto por
+  skill e por bot.
+- **Nome "skill" ambíguo** com o "/" do chat e com o item `skill` da memória de time. Mitigação: pergunta 13.
+- **Rotina que roda sem acesso.** Mitigação: nascem pausadas.
+- **Duas fontes dos modelos** (onboarding e galeria). Mitigação: uma fonte só e o teste de contrato.
+- **Dependência do ADA-319.** Mitigação: merge depois dele; a ordem está no estado dos épicos.
 
 ## Perguntas em aberto ao Marlon
 
-1. O que é "skill" neste épico? (a) instrução empacotada que se soma a um bot do nod · (b) skill do Claude Code
-   (SKILL.md) instalada no Mac da pessoa · (c) a skill da memória de time (ADR-172) · (d) outra.
-2. Quem publica na galeria nesta entrega? (a) só o nod · (b) o nod e o próprio workspace (bots do time) · (c) também
-   terceiros, por repositório do GitHub como no ADA-351.
-3. Onde ela mora? (a) Marketplace › Bots (hoje "Em breve") · (b) a tela Novo bot · (c) os dois.
-4. As rotinas do modelo nascem: (a) pausadas · (b) num cartão para a pessoa escolher · (c) ativas.
-5. Preço: (a) tudo grátis agora · (b) já mostrar preço (só dado, ADR-164 §6).
-6. As `instrucoes` do pacote de bot: (a) entram somadas à missão (descrição) · (b) ficam numa coluna própria, fora da
-   tela de perfil.
-7. Bot criado de um modelo que ganha versão nova: (a) não acompanha (é cópia) · (b) avisa e pergunta · (c) atualiza.
-8. Quantos modelos e skills na estreia? (a) os 4 do onboarding e 3 skills · (b) mais (quais?).
-9. Sem protótipo: (a) seguimos o desenho desta spec sobre a vitrine de apps · (b) espera um desenho no Paper.
+12. Aprova o rascunho da revisão de instalação e da galeria (a enviar)?
+13. "Skill" na galeria é o item `skill` da memória de time (ADR-172) ou um pacote novo de instruções?
+14. Quais os 5 itens de exemplo da galeria?
+15. Importar "por link" aceita qualquer endereço https de um `nod-pacote.json` ou só links do GitHub (repositório,
+    arquivo e gist)?
+16. Repositório GitHub privado: o nod lê com o GitHub que a pessoa conectou em Apps ou com outra credencial?
+17. As rotinas de um bot instalado nascem pausadas, para a pessoa ligar depois de conectar os apps?
+18. Bot instalado de um pacote que ganha versão nova: segue a regra de atualização da ADR-164 (§7) ou é sempre uma
+    cópia que não acompanha?
 
 ## Estimativa grosseira
 
-| Parte | Esforço |
+| Parte | Dias |
 | --- | --- |
-| ADR-202 e emenda do formato (tipo `skill`, campos opcionais) com testes do validador | 0,5 dia |
-| Pacotes dos 4 modelos, `src/domain/galeria.ts`, onboarding lendo os pacotes | 1 dia |
-| Migração 0195, repositório, casos de uso e rotas de usar modelo | 1 dia |
-| Skills: tabela, rotas, prompt e referência | 1–1,5 dia |
-| Ferramenta `galeria`, `gerir_bots` (usar modelo), registro, paridade e fuzz | 1 dia |
-| Telas (galeria, página do modelo, seção Skills, linha do Novo bot) e simulador | 1,5–2 dias |
-| QA, prints claro/escuro/390 px e vídeo | 0,5–1 dia |
-| **Total** | **6,5 a 8 dias** (só bots, sem skills: 4 a 5 dias) |
+| ADR e emenda do formato (tipo `skill`, campos opcionais) com testes do validador | 0,5 |
+| Exportar (domínio, caso de uso, rota, teste sem segredo) | 1 |
+| Importar e revisão (origens, `revisarPacote`, `pacotes_em_revisao`, instalar bot e time) | 2 |
+| Skills (tabela, em todos, Desfazer, prompt e referência) | 1,5 |
+| Galeria (5 pacotes, onboarding lendo os pacotes, busca) | 1 |
+| Ferramenta `pacotes`, registro, paridade e fuzz | 1 |
+| Rascunho para aprovação e telas (galeria, importar, revisão, exportar, Skills) | 2–2,5 |
+| QA, prints claro/escuro/390 px e vídeo | 1 |
+| **Total** | **10 a 10,5 dias** |
