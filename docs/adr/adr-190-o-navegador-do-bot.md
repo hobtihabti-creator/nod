@@ -403,6 +403,27 @@ O timeout de uma leitura segue `tempo_esgotado`. O de uma ação (a lista é das
 só vira `efeito_desconhecido` o comando que a máquina levou; o que ninguém puxou não rodou. Máquina com o app novo e
 servidor antigo: a rota recusa o motivo novo e o servidor responde `tempo_esgotado` no prazo, como antes.
 
+### Emenda de 2026-12-08 — controle humano no ponto comum e desafios tipados (XUM-60)
+
+O benchmark XUM-51 (OpenBot #22291, #22856; recomendação 6) mostrou dois furos. O controle da pessoa só era conferido
+na entrada da chamada: num lote (`navegador_rodar_script`), se ela assumia durante o passo 1, o passo 2 ainda tocava o
+Chrome; e um CAPTCHA que aparecia no meio do lote não parava o lote. E o handoff era genérico: `ajuda` com um booleano
+`codigo`, sem dizer se era CAPTCHA, segundo fator, diálogo ou permissão, e qualquer ajuda aberta aceitava código.
+
+Decisão: o controle e a trava de segredo moram em `bloqueioDoNucleo`, a última catraca antes do motor. Todos os
+caminhos passam por ela imediatamente antes do efeito: chamada direta, passo de lote e ação aprovada. O lote confere o
+CAPTCHA depois de cada passo que pode mostrar um e para quando o controle deixa de ser do bot. A parada diz o mesmo que
+a catraca (`pessoa_no_controle` ou `aguardando_pessoa`) e, com a pessoa no controle sem pedido, deixa o turno esperando
+por ela, como a entrada da chamada: devolver o retoma. Se ela assume e devolve durante um único passo, o controle volta
+"bot", mas o resto do lote foi pensado para a página de antes: um contador de saídas do controle para o lote com
+`controle_mudou` e o pedido de ler de novo. Com o controle fora do bot, a conferência do CAPTCHA também não avalia
+nada na página. O pedido de ajuda leva
+`desafio: { tipo: "captcha" | "dois_fatores" | "dialogo" | "permissao" | "outro" }`; o tipo decide o fluxo, nunca a
+frase. `navegador_pedir_ajuda` aceita `tipo`, e `codigo: true` continua valendo como `dois_fatores`. Só o
+`dois_fatores` aceita o código do campo privado; um CAPTCHA aberto recusa. A janela do site aberta na leitura vem como
+`desafio: { tipo: "dialogo" }`. O booleano `codigo` da vista fica como derivado, para o cartão atual. Gatilho de
+reversão: quando a web desenhar o cartão pelo tipo, o `codigo` da vista sai.
+
 ### Emenda de 2026-12-07 — arquivos como recursos (XUM-58, benchmark XUM-51)
 
 O download e o PDF viram um **recurso** do bot: `{id, nome, mime, bytes, sha256, expiraEm}`, sem caminho do host. O

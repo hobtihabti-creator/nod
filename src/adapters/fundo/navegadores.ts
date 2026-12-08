@@ -5,6 +5,7 @@ import type { Executor } from "../../contracts/evento.ts";
 import type { AbaNavegador, CaixaNavegador, EntradaNavegador, EscolhaLoginNavegador, FonteCofre, GravacaoNavegador, LugarNavegador, OpcaoLogin, OperacaoEnsinar, OperacaoNavegador, PassoNavegador, PedidoDaVistaNavegador, TarefaEnsinada, VistaNavegador } from "../../contracts/navegador-do-bot.ts";
 import type { RecursoArquivoNavegador } from "../../contracts/navegador-arquivos.ts";
 import type { PlanoTurno } from "../../contracts/plano-turno.ts";
+import { TIPOS_DESAFIO_NAVEGADOR, type DesafioNavegador, type TipoDesafioNavegador } from "../../contracts/navegador-desafio.ts";
 import { ErroDeDominio } from "../../domain/erro.ts";
 import { modoNoTurno } from "../../domain/modo-aprovacao.ts";
 import { motorLe, tipoDoAnexo } from "../../domain/anexo.ts";
@@ -195,6 +196,9 @@ type Estado = {
   assumidoEm: number | null;
   entradaPessoaEm: number | null;
   turnoEsperando: string | null;
+  /** XUM-60: quantas vezes o controle saiu do bot. O lote compara antes e depois de cada passo: assumir e devolver no meio
+   * de um passo deixa o controle "bot" de novo, mas a página que os passos seguintes supunham já não é a mesma. */
+  saidasDoBot: number;
 };
 
 /** L5: o usuário e a senha que a pessoa digitou (cada um cifrado), o campo em que ela está e a URL de quando começou. */
@@ -361,6 +365,8 @@ function tipoDoPasso(ferramenta: string): PassoNavegador["tipo"] {
 const abaDaVista = (a: { id: string; titulo: string; url: string; ativa: boolean }): AbaNavegador => ({ ...a, carregando: false, inseguro: a.url.startsWith("http:") });
 
 /** As instruções fixas que o bot lê. */
+/** XUM-60: a pessoa assumiu e devolveu enquanto um passo do lote rodava; os passos seguintes não rodam. */
+const CONTROLE_MUDOU = { estado: "controle_mudou", instrucao: "A pessoa mexeu no navegador durante o script e já o devolveu. Os passos seguintes não rodaram; leia a página de novo antes de seguir." };
 const AGUARDANDO_PESSOA = { estado: "aguardando_pessoa", instrucao: "O navegador espera a pessoa resolver o pedido que você fez a ela (login, ajuda ou aprovação). Nada foi executado. Encerre o turno e aguarde; quando ela resolver, você continua." };
 /**
  * A pessoa assumiu o navegador à mão (revisto em 2026-11-22, teste do dono): a frase dupla de antes ("está com o navegador
@@ -374,6 +380,7 @@ export const DEVOLVE_SOZINHO_MS = 5 * 60_000;
 export const AVISO_DEVOLVE_MS = 60_000;
 const NA_FILA = { estado: "na_fila", instrucao: "Os navegadores do nod estão todos em uso agora. Nada foi executado. Siga com o que dá sem o navegador e tente de novo em 30 s; não diga que o navegador quebrou." };
 const SEGREDO_NA_PAGINA = { erro: "segredo_na_pagina", instrucao: "A página tem uma senha ou código que o nod preencheu; a leitura e o print ficam travados até a página mudar. Clique no botão de entrar (ou espere a página seguinte) e leia de novo." };
+const desafioTipado = (tipo: TipoDesafioNavegador): DesafioNavegador => ({ tipo });
 /**
  * As frases que fecham o pedido de login e retomam o bot (nunca com valor nenhum). Exportadas para o teste da web, que
  * reconhece a resposta e a desenha como linha discreta (web/lib/navegador-cartoes.ts, `linhaDaRespostaDoNavegador`).
@@ -514,7 +521,7 @@ export function criarNavegadores(o: OpcoesNavegadores) {
     const novo: Estado = {
       escopo: { tenantId: escopo.tenantId, pessoaId: escopo.pessoaId }, sessao: new BrowserSession(), seletorArquivo: null, recursos: new Map(), urlDoSegredo: null, paginasComSegredo: new Set(), vivo: false,
       abasGuardadas: [], gravacao: null, parou: null, campo: null, descartada: null, esperando: false, desvioAvisado: null, loginHost: null, loginUrl: null, cutucadoEm: agora(), siteAntesDoGoogle: null, loginEmCurso: null, captura: null, ultimoTexto: null,
-      tamanho: { pedido: null, aplicado: null, mudando: false }, turnoId: null, ultimoPasso: null, desafioEm: null, assumidoEm: null, entradaPessoaEm: null, turnoEsperando: null,
+      tamanho: { pedido: null, aplicado: null, mudando: false }, turnoId: null, ultimoPasso: null, desafioEm: null, assumidoEm: null, entradaPessoaEm: null, turnoEsperando: null, saidasDoBot: 0,
       vista: { agenteId, estado: "desligado", controle: "bot", lugar: { tipo: "nod" }, abas: [], aviso: null, passo: null, pedido: null, gravacao: null, descarte: null, segredoNaPagina: false, ofertaGuardar: null, atividadeEm: agora(), erro: null, viewport: { w: 1280, h: 720 } },
     };
     estados.set(agenteId, novo);
@@ -543,6 +550,7 @@ export function criarNavegadores(o: OpcoesNavegadores) {
     // XUM-58: o aviso do download sai quando o arquivo vence (o Baixar daria 404).
     const vencido = est.vista.aviso?.arquivo && !("aviso" in parcial) && est.vista.aviso.arquivo.expiraEm <= agora() ? { aviso: null } : {};
     const antes = est.vista.estado;
+    if (parcial.controle !== undefined && botPodeAgir(est.vista.controle) && !botPodeAgir(parcial.controle)) est.saidasDoBot++;
     // XUM-59: a sessão volta ao bot depois de esperar a pessoa; a retomada do dono começa com o lease inteiro.
     if (parcial.controle === "bot" && est.vista.controle !== "bot") est.sessao.renovarParaRetomar(agora(), est.vista.pedido?.decisaoId ?? `devolvido-${agora()}`);
     est.vista = { ...est.vista, ...descarte, ...vencido, ...parcial };
@@ -823,6 +831,23 @@ export function criarNavegadores(o: OpcoesNavegadores) {
     if (preenchido === false) return false;
     if (preenchido === true || lembrada) travarSegredo(c.est, url);
     return true;
+  }
+
+  /**
+   * XUM-60: a última catraca antes de qualquer operação no motor. A entrada da tool também confere o controle, mas ele
+   * pode mudar enquanto um script resolve o alvo ou enquanto uma aprovação volta. Todos os caminhos — chamada direta,
+   * passo de lote e ação aprovada — chegam aqui imediatamente antes do efeito. A proteção de segredo mora no mesmo
+   * ponto: qualquer leitura, imagem ou avaliação falha fechada; ações explícitas para concluir o formulário continuam.
+   */
+  async function bloqueioDoNucleo(c: Contexto, ferramenta: NomeFerramentaNavegador, conferirSegredo = false): Promise<Saida | null> {
+    if (!botPodeAgir(c.est.vista.controle)) {
+      if (c.est.vista.controle !== "pessoa" || c.est.vista.pedido) return { conteudo: AGUARDANDO_PESSOA, isError: true };
+      // Como na entrada da chamada: o turno que esbarrou nela espera, e devolver (ou o prazo parado) o retoma.
+      c.est.turnoEsperando = c.plano.turnoId;
+      return { conteudo: PESSOA_NO_CONTROLE, isError: true };
+    }
+    if (conferirSegredo && LEEM_A_PAGINA.has(ferramenta) && await segredoTrava(c)) return { conteudo: SEGREDO_NA_PAGINA, isError: true };
+    return null;
   }
 
   async function atualizarAbasDe(est: Estado, motor: MotorNavegador): Promise<void> {
@@ -1206,9 +1231,12 @@ export function criarNavegadores(o: OpcoesNavegadores) {
     for (const chave of ["alvo", "de", "para"]) conferirRef(c.est, args[chave]);
     // O target precisa estar na aba real antes da trava: reconciliar só dentro de `ver` permitiria que a checagem lesse
     // about:blank e, logo depois, o print mudasse para a aba que ainda contém senha/cookie visível.
+    const bloqueio = await bloqueioDoNucleo(c, ferramenta);
+    if (bloqueio) return bloqueio;
     const reconciliada = LEEM_A_PAGINA.has(ferramenta) ? (c.reconciliada ?? await reconciliarAbaAtiva(c.est, m, c.plano.pastaDoBot)) : null;
     c.reconciliada = undefined;
-    if (LEEM_A_PAGINA.has(ferramenta) && (await segredoTrava(c))) return { conteudo: SEGREDO_NA_PAGINA, isError: true };
+    const segredo = await bloqueioDoNucleo(c, ferramenta, true);
+    if (segredo) return segredo;
     switch (ferramenta) {
       case "navegador_abrir": {
         const url = String(args.url);
@@ -1254,7 +1282,9 @@ export function criarNavegadores(o: OpcoesNavegadores) {
         const referencias = Object.keys(l.refs).length;
         const vazia = referencias === 0 ? { instrucao: "Nenhum elemento lido: a página pode estar carregando. Espere uns segundos e leia de novo; para o texto da página, leia com so_interativos=false." } : {};
         const recusa = c.est.vista.googleRecusou ? { instrucao: GOOGLE_RECUSOU(siteLegivel(c.est.vista.googleRecusou.site) || null) } : {};
-        return { conteudo: { snapshotId: l.snapshotId, navigationGeneration: l.navigationGeneration, url: l.url || c.est.sessao.url, viewport: l.viewport, dialogos: l.dialogos, referencias, arvore: redigirArvore(l.arvore), ...vazia, ...recusa }, imagem: l.jpeg };
+        // XUM-60: a janela do site (alert, confirm, prompt, Basic Auth) é estado tipado da aba, não só texto da árvore.
+        const dialogo = l.dialogos.length > 0 ? { desafio: desafioTipado("dialogo") } : {};
+        return { conteudo: { snapshotId: l.snapshotId, navigationGeneration: l.navigationGeneration, url: l.url || c.est.sessao.url, viewport: l.viewport, dialogos: l.dialogos, ...dialogo, referencias, arvore: redigirArvore(l.arvore), ...vazia, ...recusa }, imagem: l.jpeg };
       }
       case "navegador_clicar": {
         await m.avaliar(s, JS_INTERCEPTAR_FILE_CHOOSER).catch(() => null);
@@ -1429,6 +1459,8 @@ export function criarNavegadores(o: OpcoesNavegadores) {
 
   /** O portão de UMA ação: alvo resolvido → classe → modo → efeito, pedido de aprovação ou "a pessoa faz". */
   async function passo(c: Contexto, ferramenta: NomeFerramentaNavegador, args: Record<string, unknown>): Promise<Desfecho> {
+    const bloqueio = await bloqueioDoNucleo(c, ferramenta);
+    if (bloqueio) return { saida: bloqueio };
     if (ferramenta !== "navegador_abrir" && ferramenta !== "navegador_abas" && c.est.sessao.targetId === null) c.reconciliada = await reconciliarAbaAtiva(c.est, c.motor, c.plano.pastaDoBot);
     for (const chave of ["alvo", "de", "para"]) conferirRef(c.est, args[chave]);
     const alvo = await resolverAlvo(c, ferramenta, args);
@@ -1488,6 +1520,7 @@ export function criarNavegadores(o: OpcoesNavegadores) {
   /** Um script: cada passo pelo mesmo portão; para no primeiro erro ou no primeiro que pede a pessoa. */
   async function script(c: Contexto, passos: readonly unknown[]): Promise<ResultadoChamada> {
     const feitos: Record<string, unknown>[] = [];
+    const saidas = c.est.saidasDoBot;
     for (const [i, cru] of passos.slice(0, PASSOS_MAX).entries()) {
       const p = obj(cru);
       const nome = typeof p.ferramenta === "string" ? p.ferramenta : "";
@@ -1502,8 +1535,16 @@ export function criarNavegadores(o: OpcoesNavegadores) {
       }
       if ("aguardar" in d) return { aguardar: d.aguardar };
       if ("recusa" in d) return resposta({ passos: feitos, parou_em: i + 1, ...d.recusa }, true);
+      // A conferência do CAPTCHA escreve o desafio tipado na saída do passo; ela vem antes de o passo entrar no resumo.
+      if (!d.saida.isError && CONFEREM_DESAFIO.has(nome)) await conferirDesafio(c, d.saida);
       feitos.push({ passo: i + 1, ferramenta: nome, ...d.saida.conteudo });
       if (d.saida.isError) return resposta({ passos: feitos, parou_em: i + 1 }, true);
+      // Um CAPTCHA descoberto no meio do lote (ou a pessoa que assumiu) já tirou o controle do bot. Nenhum passo seguinte
+      // toca o Chrome; a parada diz o mesmo que a trava do núcleo (e deixa o turno esperando por ela).
+      const comAPessoa = await bloqueioDoNucleo(c, nome as NomeFerramentaNavegador);
+      if (comAPessoa) return resposta({ passos: feitos, parou_em: i + 1, ...comAPessoa.conteudo });
+      // Assumiu e devolveu durante o passo: o controle voltou, mas o resto do lote foi pensado para a página de antes.
+      if (c.est.saidasDoBot !== saidas) return resposta({ passos: feitos, parou_em: i + 1, ...CONTROLE_MUDOU });
     }
     return resposta({ ok: true, passos: feitos });
   }
@@ -1513,13 +1554,14 @@ export function criarNavegadores(o: OpcoesNavegadores) {
    * que o bot disse quando a aba ainda não abriu nada; o preenchimento confere de novo que a aba não mudou de site.
    */
   /** O pedido de ajuda (captcha, código, app do banco): a fala na conversa e o navegador com a pessoa (borda azul). */
-  async function pedirAjuda(d: Deps, plano: Pick<PlanoTurno, "turnoId" | "agenteId" | "conversaId">, est: Estado, motivo: string, codigo: boolean) {
+  async function pedirAjuda(d: Deps, plano: Pick<PlanoTurno, "turnoId" | "agenteId" | "conversaId">, est: Estado, motivo: string, tipo: TipoDesafioNavegador) {
+    const codigo = tipo === "dois_fatores";
     // L4: o código de uso único entra pelo campo privado do cartão, nunca pelo chat (o pedido não aceita texto).
     const p = await (codigo ? perguntarSemTexto : perguntar)(d, { turnoId: plano.turnoId, agenteId: plano.agenteId, conversaId: plano.conversaId, tipo: "pergunta", texto: codigo ? FALA_DO_CODIGO(motivo) : FALA_DA_AJUDA(motivo) });
     if (p.events?.length) await d.repos.events.gravarComOutbox(p.events);
     // definido em 2026-11-20 (teste do dono): quem pede ajuda já entrega o navegador. A pessoa clica, rola e digita na hora,
     // sem um passo de "assumir"; a borda segue azul porque há pedido aberto, e devolver retoma o turno.
-    mudar(est, { controle: "pessoa", passo: null, pedido: { tipo: "ajuda", decisaoId: p.data.decisao_id, motivo, codigo }, atividadeEm: agora() });
+    mudar(est, { controle: "pessoa", passo: null, pedido: { tipo: "ajuda", decisaoId: p.data.decisao_id, motivo, desafio: desafioTipado(tipo), codigo }, atividadeEm: agora() });
     return p.data;
   }
 
@@ -1528,7 +1570,8 @@ export function criarNavegadores(o: OpcoesNavegadores) {
    * URL (devolvido na mesma página, o bot segue). Visto, confere de novo depois de `msDesafio`: o que passa sozinho some.
    */
   async function conferirDesafio(c: Contexto, saida: Saida): Promise<void> {
-    if (c.est.urlDoSegredo) return;
+    // XUM-60: com o controle fora do bot, nem a leitura do CAPTCHA toca a página da pessoa.
+    if (c.est.urlDoSegredo || !botPodeAgir(c.est.vista.controle)) return;
     const s = sessao(c.plano.agenteId);
     const ver = async () => { const r = await c.motor.avaliar(s, DETECTAR_DESAFIO).catch(() => null); return typeof r === "string" && r ? r : null; };
     if (!(await ver())) return;
@@ -1542,11 +1585,11 @@ export function criarNavegadores(o: OpcoesNavegadores) {
     await focarAbaAtiva(c.est, c.motor);
     // NOD-507 (revisão): a aba veio do Mac (uma ida e volta); a pessoa pode ter parado o bot ou assumido no meio.
     const p = await o.dentro(c.escopo, async (d) => (botPodeAgir(c.est.vista.controle) && await turnoPermitido(d, c.plano.turnoId, c.plano.agenteId)
-      ? pedirAjuda(d, c.plano, c.est, `${host} pede para provar que é gente (CAPTCHA). Resolva na tela e devolva para mim.`, false)
+      ? pedirAjuda(d, c.plano, c.est, `${host} pede para provar que é gente (CAPTCHA). Resolva na tela e devolva para mim.`, "captcha")
       : null));
     if (!p) return;
     renovarVista(c.est);
-    saida.conteudo = { ...saida.conteudo, desafio_humano: true, pedido: p, instrucao: INSTRUCAO_DO_DESAFIO };
+    saida.conteudo = { ...saida.conteudo, desafio_humano: desafioTipado("captcha"), pedido: p, instrucao: INSTRUCAO_DO_DESAFIO };
   }
 
   async function pedirLogin(escopo: Escopo, plano: PlanoTurno, est: Estado, site: string, motivo: string, nome: string): Promise<ResultadoChamada> {
@@ -1608,13 +1651,13 @@ export function criarNavegadores(o: OpcoesNavegadores) {
    * NOD-507: o `navegador_pedir_ajuda` traz a aba do bot para frente antes do pedido (fora da transação: no Mac é uma ida
    * e volta pela fila) e, com o pedido já na vista, pede o quadro novo.
    */
-  async function pedirAjudaNaAba(escopo: Escopo, plano: PlanoTurno, nome: string, a: { est: Estado; motor: MotorNavegador; motivo: string; codigo: boolean }): Promise<ResultadoChamada> {
+  async function pedirAjudaNaAba(escopo: Escopo, plano: PlanoTurno, nome: string, a: { est: Estado; motor: MotorNavegador; motivo: string; tipo: TipoDesafioNavegador }): Promise<ResultadoChamada> {
     adiantarImagem(a.est);
     await focarAbaAtiva(a.est, a.motor);
     const r = await o.dentro(escopo, async (d): Promise<ResultadoChamada> => {
       const mudou = await conferirDeNovo(d, plano, a.est, nome);
       if (mudou) return mudou;
-      return { ok: true, conteudo: JSON.stringify(await pedirAjuda(d, plano, a.est, a.motivo, a.codigo)), confianca: "confiavel" };
+      return { ok: true, conteudo: JSON.stringify(await pedirAjuda(d, plano, a.est, a.motivo, a.tipo)), confianca: "confiavel" };
     });
     if (a.est.vista.pedido?.tipo === "ajuda") renovarVista(a.est);
     return r;
@@ -1689,7 +1732,7 @@ export function criarNavegadores(o: OpcoesNavegadores) {
       type Entrar = { entrar: { est: Estado; site: string; motivo: string } };
       /** NOD-502: o aparelho só está reconectando; a chamada sai da transação para esperar por ele e volta uma vez. */
       type Reconectando = { reconectando: true };
-      type Ajuda = { ajuda: { est: Estado; motor: MotorNavegador; motivo: string; codigo: boolean } };
+      type Ajuda = { ajuda: { est: Estado; motor: MotorNavegador; motivo: string; tipo: TipoDesafioNavegador } };
       const podeEsperar = o.aguardarAparelho !== undefined && !reconexoesEsperadas.has(plano.turnoId);
       const dentroDaChamada = (esperar: boolean) => o.dentro(escopo, async (d): Promise<ResultadoChamada | Entrar | Reconectando | Ajuda | Contexto & { ferramenta: NomeFerramentaNavegador; args: Record<string, unknown> }> => {
         const negar = async (motivo: "parada_ativa" | "fora_do_catalogo" | "args_invalidos" | "capacidade_desligada" | "plano_expirado") => {
@@ -1753,7 +1796,12 @@ export function criarNavegadores(o: OpcoesNavegadores) {
         }
         // L1: o cartão de login monta as opções fora da transação (o Mac pode levar uns segundos para listar o cofre).
         if (ferramenta === "navegador_entrar") return { entrar: { est, site: String(args.site).slice(0, 300), motivo: String(args.motivo).slice(0, 300) } };
-        if (ferramenta === "navegador_pedir_ajuda") return { ajuda: { est, motor, motivo: String(args.motivo).slice(0, 300), codigo: args.codigo === true } };
+        if (ferramenta === "navegador_pedir_ajuda") {
+          // XUM-60: o tipo declarado decide o fluxo; `codigo: true` (o contrato antigo) vira dois_fatores.
+          const declarado = (TIPOS_DESAFIO_NAVEGADOR as readonly unknown[]).includes(argsDaFerramenta.tipo) ? argsDaFerramenta.tipo as TipoDesafioNavegador : null;
+          const tipo = declarado ?? (argsDaFerramenta.codigo === true ? "dois_fatores" : "outro");
+          return { ajuda: { est, motor, motivo: String(argsDaFerramenta.motivo).slice(0, 300), tipo } };
+        }
         if (ferramenta === "navegador_combinar") return combinar(d, escopo, plano, est, argsDaFerramenta);
         const modo = modoNoTurno(agente?.modoAprovacao, plano.autoria) ?? "manual";
         const liberacoes = await d.repos.navegadorPreferencias.liberacoes(plano.agenteId);
@@ -2292,7 +2340,9 @@ export function criarNavegadores(o: OpcoesNavegadores) {
       await conferirDona(escopo, agenteId);
       if (!codigoValido(codigo)) throw new ErroDeDominio("entrada_invalida", { cause: "codigo" });
       const est = estadoDe(escopo, agenteId);
-      await pedidoAberto(escopo, est, decisaoId, ["ajuda", "login"] as const);
+      const pedido = await pedidoAberto(escopo, est, decisaoId, ["ajuda", "login"] as const);
+      // XUM-60: só o segundo fator aceita código. Um CAPTCHA, diálogo ou permissão aberto não vira digitação na página.
+      if (pedido.tipo === "ajuda" && pedido.desafio.tipo !== "dois_fatores") throw new ErroDeDominio("estado_invalido", { cause: "nao_e_codigo" });
       const { motor, url } = await motorAberto(est);
       try {
         await inserirCodigo(motor, sessao(agenteId), codigo);

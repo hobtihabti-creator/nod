@@ -1,7 +1,7 @@
 /**
  * O navegador do bot (ADR-190): o que a web e o servidor trocam sobre ele. Só tipos e `as const`.
  */
-
+import type { DesafioNavegador } from "./navegador-desafio.ts";
 /** Onde o Chrome do bot roda. "mac" = o computador da pessoa (app do nod); "nod" = o servidor; "maquina" = uma máquina
  * sempre ligada da pessoa (Linux, motor), pelo nome que ela deu. */
 export type LugarNavegador =
@@ -78,7 +78,7 @@ export type PedidoDaVistaNavegador =
     /** A última tentativa falhou (frase pronta, sem dado da pessoa). `chromeSemSessao`: o Chrome não tinha a sessão (XUM-23). */
     erro: string | null; chromeSemSessao?: boolean;
   }
-  | { tipo: "ajuda"; decisaoId: string; motivo: string; codigo: boolean }
+  | { tipo: "ajuda"; decisaoId: string; motivo: string; desafio: DesafioNavegador; codigo: boolean }
   | {
     tipo: "aprovacao"; decisaoId: string; pergunta: string; botao: string;
     classe: "pagar" | "apagar" | "enviar";
