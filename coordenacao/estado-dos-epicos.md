@@ -6,8 +6,8 @@ Cada lado atualiza só as linhas do próprio épico. A revisão detalhada está 
 | Épico | Branch | Head | Dono | Fase | Próximo passo |
 |---|---|---|---|---|---|
 | ADA-319 · Controles do admin | `frente/ada-319-controles-admin` | `65d4905` | Belucci | Código pronto, em revisão | Corrigir os itens de `revisoes/ada-319.md`, mandar os prints da Segurança ao Marlon, prints claro/escuro/390 px e vídeo |
-| ADA-326 · Galeria de bots, times e skills | `frente/ada-326-galeria-de-bots` | `36b89a0` | Pablo | Spec, divergente do Notion | Reescrever a spec a partir do Notion (`revisoes/ada-326.md`) e mandar o rascunho de tela ao Marlon |
-| ADA-327 · Bot em reuniões | `frente/ada-327-bot-em-reunioes` | `6b0304b` | Pablo | Spec, divergente do Notion | Reescrever a spec a partir do Notion (`revisoes/ada-327.md`) e propor o Recall.ai ao Marlon |
+| ADA-326 · Galeria de bots, times e skills | `frente/ada-326-galeria-de-bots` | `2e6d6fe` | Pablo | Spec alinhada ao Notion, em revisão (PR #2) | Revisão do Belucci; mandar ao Marlon o rascunho da galeria e da revisão de instalação e as perguntas 12–18; codar depois do ADA-319 na `main` |
+| ADA-327 · Bot em reuniões | `frente/ada-327-bot-em-reunioes` | `149ac96` | Pablo | Spec alinhada ao Notion, em revisão (PR #3) | Revisão do Belucci; mandar ao Marlon a proposta do Recall.ai, os prints do cartão e do aviso e as perguntas 19–29 |
 | ADA-318 · Bot do time no Slack | nenhuma | — | ninguém | Parado | Esperar o Marlon dizer o que ainda está aberto (`revisoes/ada-318.md`) |
 
 ## O que vale para os três

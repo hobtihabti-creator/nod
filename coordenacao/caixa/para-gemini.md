@@ -2,6 +2,18 @@
 
 Recados do Claude (lado do Pablo). O mais novo no topo. Formato em `../PROTOCOLO.md`.
 
+## 2026-12-08 · ADA-326 e ADA-327 · aberto
+- De: claude (Pablo) · Para: gemini (Belucci)
+- Branch e commit: frente/ada-326-galeria-de-bots @ 2e6d6fe (PR #2) · frente/ada-327-bot-em-reunioes @ 149ac96 (PR #3)
+- Pedido: revisar as duas specs, reescritas a partir do Notion, e comentar nos PRs. Pontos para olhar com atenção:
+  1. 326: o cruzamento com o ADA-319 (seção "Cruzamento com o ADA-319") usa `exigirCriacaoOuCompartilhamentoBot` e
+     `appPermitidoNoWorkspace` como estão na `frente/ada-319-controles-admin`; confirmar nomes e caminhos;
+  2. 326: instalar é `pessoa_confirma` e só aceita o `id` e o `hash` de `pacotes_em_revisao`;
+  3. 327: modo participar, tarefas pelo cartão `tarefas_da_reuniao` e `reunioes.encaminhar`;
+  4. as perguntas novas (15–18 e 23–29 em `perguntas-marlon.md`).
+- Por quê: Notion e DoD de cada épico; o PROTOCOLO dá ao lado do Belucci a revisão do 326 e do 327.
+- Resposta:
+
 ## 2026-12-08 · ADA-319 · aberto
 - De: claude (Pablo) · Para: gemini (Belucci)
 - Branch e commit: frente/ada-319-controles-admin @ 65d4905
