@@ -62,7 +62,7 @@ function cabecalhoOutras(lista: Guardada[], segredo: string, seguro: boolean): s
 export const MOTIVOS_WORKSPACE = new Set([
   "endereco_em_uso", "endereco_reservado", "endereco_formato", "vencido", "esgotado", "outro_email", "sozinho", "precisa_sucessor",
   "nome_diferente", "convites por dia", "dominio_em_uso", "dominio_publico", "dominio_nao_permitido", "dominio_invalido", "dominios_demais",
-  "criacao_bots", "link_aprovacao", "proativas", "apps_restrito", "apps_permitidos", "ja_resolvido",
+  "dominios", "seguranca", "criacao_bots", "link_aprovacao", "proativas", "apps_restrito", "apps_permitidos", "ja_resolvido",
   "nome", "papel", "emails", "emails: muitos", "pessoal", "conta guardada expirou",
 ]);
 

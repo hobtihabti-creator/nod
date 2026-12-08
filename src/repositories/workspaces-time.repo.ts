@@ -317,7 +317,7 @@ export async function dominioDoWorkspace(conn: Conn, tenantId: string): Promise<
   return l?.d ?? null;
 }
 
-// ------------------------------------------------------------------------------------------- segurança (ADA-319, 0195)
+// ------------------------------------------------------------------------------------------- segurança (ADA-319, 0203)
 
 export async function segurancaDoWorkspace(conn: Conn, tenantId: string): Promise<SegurancaWorkspace> {
   const [l] = await conn<{

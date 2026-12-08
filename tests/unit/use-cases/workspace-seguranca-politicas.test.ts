@@ -6,6 +6,7 @@ import { criarAgente, criarAgenteSemReserva } from "../../../src/use-cases/criar
 import { duplicarAgente } from "../../../src/use-cases/duplicar-agente.ts";
 import { emitirPlanoTurno } from "../../../src/use-cases/emitir-plano-turno.ts";
 import { habilitarConector } from "../../../src/use-cases/habilitar-conector.ts";
+import { concluirInstalarApp } from "../../../src/use-cases/instalar-app.ts";
 import { pedirAcesso } from "../../../src/use-cases/pedir-acesso.ts";
 import { registrarConector } from "../../../src/use-cases/registrar-conector.ts";
 import { reservarAppSlack } from "../../../src/use-cases/slack/levar.ts";
@@ -263,6 +264,47 @@ describe("ADA-319: políticas de segurança do workspace nos casos de uso", () =
         plano: planoAntigoTurno2,
       });
       expect(fDireta.data).toMatchObject({ ok: false, negacao: { motivo: "fora_do_catalogo", classe: "ferramenta_negada", terminal: true } });
+    });
+
+    it("bloqueia instalar pacote de terceiro (ADA-351) fora da allowlist e libera quando o slug autor/app está permitido", async () => {
+      const mem = depsEmMemoria(MARLON, { relogio: () => AGORA });
+      const { deps, banco } = mem;
+      await deps.repos.preferencias.gravar({ experimentos: { quadro: true } });
+      const bot = await botComTurno(mem, { origem: "conversa" });
+      const pacoteInbox = {
+        formato: 1,
+        tipo: "app",
+        slug: "marlonwlv/inbox",
+        nome: "Inbox",
+        descricao: "Pendências.",
+        autor: { nome: "Maria" },
+        versao: "1.0.0",
+        nodMinimo: "1.0.0-rc.1",
+        preco: { modelo: "gratis" },
+        permissoes: [{ id: "conversa.ler", motivo: "Listar." }],
+        apps_conectados: [],
+        ferramentas: [],
+        telas: [{ id: "principal", titulo: "Inbox", html: "<p>inbox</p>" }],
+      };
+
+      definirSegurancaEmMemoria(banco, TENANT_PADRAO, { appsRestrito: true, appsPermitidos: ["slack"] });
+      const bloqueado = await concluirInstalarApp(
+        deps,
+        { turnoId: bot.turnoId, agenteId: bot.agenteId, conversaId: bot.conversaId, op: "instalar", repo: "marlonwlv/nod-app-inbox" },
+        "marlonwlv/nod-app-inbox",
+        { ok: true, bruto: pacoteInbox, versaoNod: "1.0.0-rc.17" },
+      );
+      expect(bloqueado.data).toMatchObject({ ok: false, erro: "entrada_invalida" });
+      if (!bloqueado.data.ok) expect(bloqueado.data.instrucao).toContain("não está na lista de apps permitidos");
+
+      definirSegurancaEmMemoria(banco, TENANT_PADRAO, { appsRestrito: true, appsPermitidos: ["slack", "marlonwlv/inbox"] });
+      const permitido = await concluirInstalarApp(
+        deps,
+        { turnoId: bot.turnoId, agenteId: bot.agenteId, conversaId: bot.conversaId, op: "instalar", repo: "marlonwlv/nod-app-inbox" },
+        "marlonwlv/nod-app-inbox",
+        { ok: true, bruto: pacoteInbox, versaoNod: "1.0.0-rc.17" },
+      );
+      expect(permitido.data.ok).toBe(true);
     });
   });
 });

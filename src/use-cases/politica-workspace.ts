@@ -3,7 +3,7 @@ import { appPermitidoNoWorkspace, podeCriarOuCompartilharBot, podeEnviarProativa
 import type { Deps } from "./tipos.ts";
 
 /**
- * Pontos únicos de aplicação das políticas de segurança do workspace (ADA-319, 0195) nos casos de uso e rotas.
+ * Pontos únicos de aplicação das políticas de segurança do workspace (ADA-319, 0203) nos casos de uso e rotas.
  * Todo bloqueio lança `ErroDeDominio("nao_permitido")` (HTTP 403) com causa fechada para auditoria/UI.
  */
 

@@ -881,7 +881,8 @@ export function servicoWorkspaces(d: DepsWorkspaces) {
     },
 
     async definirDominios(escopo: Escopo, e: { dominios?: unknown }): Promise<SegurancaWorkspaceDto> {
-      const parsed = lerListaDeDominios(e.dominios ?? []);
+      if (!Array.isArray(e.dominios) || !e.dominios.every((x) => typeof x === "string")) throw invalido("dominios");
+      const parsed = lerListaDeDominios(e.dominios);
       if (parsed.excesso) throw invalido("dominios_demais");
       if (parsed.invalidos.length > 0) {
         const pub = parsed.invalidos.some((i) => i.motivo === "dominio_publico");
@@ -899,6 +900,15 @@ export function servicoWorkspaces(d: DepsWorkspaces) {
       escopo: Escopo,
       e: { criacaoBots?: unknown; linkAprovacao?: unknown; proativas?: unknown; appsRestrito?: unknown; appsPermitidos?: unknown },
     ): Promise<SegurancaWorkspaceDto> {
+      if (
+        e.criacaoBots === undefined &&
+        e.linkAprovacao === undefined &&
+        e.proativas === undefined &&
+        e.appsRestrito === undefined &&
+        e.appsPermitidos === undefined
+      ) {
+        throw invalido("seguranca");
+      }
       const criacaoBots = e.criacaoBots === undefined ? null : lerModoCriacaoBots(e.criacaoBots);
       if (e.criacaoBots !== undefined && !criacaoBots) throw invalido("criacao_bots");
       if (e.linkAprovacao !== undefined && typeof e.linkAprovacao !== "boolean") throw invalido("link_aprovacao");

@@ -40,7 +40,7 @@ CREATE TABLE workspace_apps_permitidos (
   PRIMARY KEY (tenant_id, app_slug),
   CONSTRAINT workspace_apps_permitidos_slug CHECK (
     app_slug = lower(btrim(app_slug))
-    AND app_slug ~ '^[a-z0-9_-]{1,64}$'
+    AND app_slug ~ '^[a-z0-9_-]{1,64}(/[a-z0-9_-]{1,64})?$'
     AND position('--' IN app_slug) = 0
   )
 );
@@ -251,7 +251,7 @@ BEGIN
       ) s;
     IF COALESCE(cardinality(v_apps_novos), 0) > 200 THEN RETURN 'entrada_invalida'; END IF;
     FOREACH v_a IN ARRAY v_apps_novos LOOP
-      IF v_a !~ '^[a-z0-9_-]{1,64}$' OR position('--' IN v_a) > 0 THEN
+      IF v_a !~ '^[a-z0-9_-]{1,64}(/[a-z0-9_-]{1,64})?$' OR position('--' IN v_a) > 0 THEN
         RETURN 'entrada_invalida';
       END IF;
     END LOOP;

@@ -118,15 +118,15 @@ function renderSomenteLeitura(d: WorkspaceAtualDto, seg: SegurancaWorkspaceDto, 
   ]);
   const bots = grupoConfig("Bots e proatividade", [
     linhaConfig({
-      titulo: "Quem pode criar bots",
+      titulo: "Quem pode criar e compartilhar bots",
       ajuste: "seguranca-criacao-bots",
-      detalhe: "Define quem cria novos bots neste workspace",
+      detalhe: "Define quem cria e compartilha bots neste workspace",
       controle: passivo(ROTULO_CRIACAO[seg.criacaoBots]),
     }),
     linhaConfig({
-      titulo: "Mensagens e rotinas proativas",
+      titulo: "Mensagens proativas dos bots",
       ajuste: "seguranca-proativas",
-      detalhe: "Rotinas agendadas e disparos automáticos dos bots",
+      detalhe: "Avisos espontâneos enviados pelos bots sem pedido direto",
       controle: passivo(seg.proativas ? "Permitidas" : "Pausadas"),
     }),
   ]);
@@ -173,13 +173,13 @@ export function renderSeguranca(t: TelaPessoas, marketplace: readonly Pick<AppCo
 
   const bots = grupoConfig("Bots e proatividade", [
     linhaConfig({
-      titulo: "Quem pode criar bots",
+      titulo: "Quem pode criar e compartilhar bots",
       ajuste: "seguranca-criacao-bots",
-      detalhe: "Controla quem cria novos bots neste workspace",
+      detalhe: "Controla quem cria e compartilha bots neste workspace",
       controle: {
         tipo: "seletor",
         acao: "wsp-criacao-bots",
-        rotulo: "Quem pode criar bots",
+        rotulo: "Quem pode criar e compartilhar bots",
         opcoes: [
           { valor: "todos", rotulo: "Todos", selecionado: seg.criacaoBots === "todos" },
           { valor: "admins", rotulo: "Só admins e dono", selecionado: seg.criacaoBots === "admins" },
@@ -188,9 +188,9 @@ export function renderSeguranca(t: TelaPessoas, marketplace: readonly Pick<AppCo
       },
     }),
     linhaConfig({
-      titulo: "Mensagens e rotinas proativas",
+      titulo: "Mensagens proativas dos bots",
       ajuste: "seguranca-proativas",
-      detalhe: "Quando desligado, rotinas agendadas e gatilhos automáticos ficam pausados",
+      detalhe: "Quando desligado, os bots não enviam avisos espontâneos sem pedido direto",
       controle: { tipo: "switch", ligado: seg.proativas, acao: "wsp-proativas", desabilitado: t.ocupado },
     }),
   ]);

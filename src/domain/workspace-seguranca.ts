@@ -36,7 +36,7 @@ export const SEGURANCA_PADRAO: SegurancaWorkspace = {
 };
 
 const FORMA_DOMINIO = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
-const FORMA_APP_SLUG = /^[a-z0-9_-]{1,64}$/;
+const FORMA_APP_SLUG = /^[a-z0-9_-]{1,64}(\/[a-z0-9_-]{1,64})?$/;
 
 export function lerModoCriacaoBots(bruto: unknown): ModoCriacaoBots | null {
   return bruto === "todos" || bruto === "admins" || bruto === "desligado" ? bruto : null;

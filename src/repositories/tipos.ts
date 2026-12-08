@@ -205,6 +205,6 @@ export interface Repos {
   cofreLogins: ReturnType<typeof cofreLoginsRepo>;
   /** ADR-195 (0185): o cofre em envelope (chave do tenant, itens, concessões, eventos); só cifra entra e sai. */
   cofre: ReturnType<typeof cofreRepo>;
-  /** ADA-319 (0195): políticas de segurança do workspace e papel do ator atual. */
+  /** ADA-319 (0203): políticas de segurança do workspace e papel do ator atual. */
   segurancaWorkspace: ReturnType<typeof segurancaWorkspaceRepo>;
 }

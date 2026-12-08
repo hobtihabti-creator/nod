@@ -295,8 +295,8 @@ export function criarTelaPessoas(d: DepsDePessoas) {
   async function adicionarAppPermitido(bruto: string): Promise<void> {
     const slug = bruto.trim().toLowerCase();
     if (!slug) { mudar({ campoApp: "", erroApp: "Digite o identificador do app (ex.: slack)." }); return; }
-    if (!/^[a-z0-9._:-]{1,64}$/.test(slug)) {
-      mudar({ campoApp: bruto, erroApp: "Use letras minúsculas, números, ponto, hífen ou sublinhado." });
+    if (!/^[a-z0-9_-]{1,64}(\/[a-z0-9_-]{1,64})?$/.test(slug) || slug.includes("--")) {
+      mudar({ campoApp: bruto, erroApp: "Use letras minúsculas, números, hífen, sublinhado ou autor/app." });
       return;
     }
     const atuais = t.dados?.politicas?.appsPermitidos ?? [];

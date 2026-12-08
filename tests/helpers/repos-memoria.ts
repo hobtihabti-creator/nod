@@ -3937,7 +3937,13 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
           return atual();
         },
         async gravar(p) {
-          const nova = { ...atual(), ...(p.modoDev !== undefined ? { modoDev: p.modoDev } : {}), ...(p.usoDoMac !== undefined ? { usoDoMac: p.usoDoMac } : {}), ...(p.ordemIas !== undefined ? { ordemIas: p.ordemIas } : {}) };
+          const nova = {
+            ...atual(),
+            ...(p.modoDev !== undefined ? { modoDev: p.modoDev } : {}),
+            ...(p.usoDoMac !== undefined ? { usoDoMac: p.usoDoMac } : {}),
+            ...(p.ordemIas !== undefined ? { ordemIas: p.ordemIas } : {}),
+            ...(p.experimentos !== undefined ? { experimentos: { ...atual().experimentos, ...p.experimentos } } : {}),
+          };
           b.preferencias.set(chave, nova);
           return nova;
         },
@@ -4649,7 +4655,7 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
     seuComputadorApps: seuComputadorEmMemoria(b, escopo),
     // ADR-200 (0189): o app do Slack de cada bot, as threads, o dedupe e o acesso.
     slack: slackEmMemoria(b, escopo),
-    // ADA-319 (0195): políticas de segurança do workspace e papel em memória.
+    // ADA-319 (0203): políticas de segurança do workspace e papel em memória.
     segurancaWorkspace: segurancaEmMemoria(b, escopo),
   } satisfies Repos;
 

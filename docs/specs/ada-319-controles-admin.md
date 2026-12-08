@@ -46,7 +46,7 @@ Escopo em `Ajustes › Pessoas` (protótipo base `ADA-254`) e numa seção nova 
 
 ## Proposta de desenho
 
-### 1. Banco de dados e migração (`0195_workspace_seguranca.sql`, só aditiva)
+### 1. Banco de dados e migração (`0203_workspace_seguranca.sql`, só aditiva)
 
 Seguindo `AGENTS.md` e `scripts/migracao-aditiva.ts` (`SET LOCAL lock_timeout = '5s'`, sem comando destrutivo, com `-- ROLLBACK:` completo no fim e prova em `tests/conformidade/rollback-ida-e-volta.test.ts`):
 
@@ -169,7 +169,7 @@ Atualizar `docs/paridade.piso.json` e `docs/paridade.md` via `npm run paridade`.
   - `workspaces-seguranca.test.ts`: cadastro/convite/link fora do domínio recusado com motivo claro; entrada via link pendente avisa admin e só vira membro após aprovação; membro sem permissão recebe `403` ao tentar mudar regras ou criar bot quando bloqueado; app fora da allowlist não aparece para membro e é recusado em `chamar-ferramenta` / `emitir-plano-turno`; mudança registrada em `eventos_workspace` com ator e horário.
   - `paridade-workspace.test.ts`: todas as novas ações de `gerir_workspace` chegam ao mesmo estado no banco que as rotas HTTP.
 - **Conformidade (`tests/conformidade/`):**
-  - `workspaces.test.ts`, `rls.test.ts` (ou exceções justificadas em `gate-rls.ts` se alguma tabela for global sob `SECURITY DEFINER`), `rollback-ida-e-volta.test.ts` para a `0195`, `paridade.test.ts`.
+  - `workspaces.test.ts`, `rls.test.ts` (ou exceções justificadas em `gate-rls.ts` se alguma tabela for global sob `SECURITY DEFINER`), `rollback-ida-e-volta.test.ts` para a `0203`, `paridade.test.ts`.
 - **Evidência visual e CI:**
   - `npm run check` verde, `gitleaks` limpo, commits assinados com `-s` (DCO).
   - Screenshots de `Ajustes › Segurança` e `Ajustes › Pessoas` (pendências) em **claro**, **escuro** e **`390 px`** (`alvos-44px` verde) + **vídeo de até 2 min** no PR final para `marlonwlv/nod`.

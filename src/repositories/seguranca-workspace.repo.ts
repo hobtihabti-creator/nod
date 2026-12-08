@@ -5,7 +5,7 @@ import type { Conn, Escopo } from "../shared/types.ts";
 export { SEGURANCA_PADRAO };
 
 /**
- * Leitura das políticas de segurança do workspace (0195, ADA-319) e do papel atual de `escopo.pessoaId` via funções
+ * Leitura das políticas de segurança do workspace (0203, ADA-319) e do papel atual de `escopo.pessoaId` via funções
  * SECURITY DEFINER do `nod_dono`. Escrita continua exclusiva do serviço de workspaces (`workspaces-time.repo.ts`).
  */
 export function segurancaWorkspaceRepo(conn: Conn, escopo: Escopo) {
