@@ -427,3 +427,7 @@ html[data-estreita] .ws-anel { top: 52px; left: 0; }
   :is(.espaco-conteudo .wsp-secao, .wsp-secao) [data-act="wsp-dominio-remover"] { min-height: var(--cel-alvo); height: var(--cel-alvo); padding: 0 14px; }
   .wsp-pedido-acoes { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 }
+
+@media (forced-colors: active) {
+  .wsp-seg-form input:focus { outline: 2px solid CanvasText; outline-offset: 2px; }
+}
