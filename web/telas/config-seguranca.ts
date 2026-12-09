@@ -1,4 +1,4 @@
-import type { AppComLogo } from "../../src/contracts/marketplace.ts";
+﻿import type { AppComLogo } from "../../src/contracts/marketplace.ts";
 import type { ModoCriacaoBotsDto, SegurancaWorkspaceDto, WorkspaceAtualDto } from "../../src/contracts/workspace-time.ts";
 import { grupoConfig, linhaConfig } from "../lib/linha-config.ts";
 import type { TelaPessoas } from "../lib/pessoas-workspace.ts";
@@ -7,8 +7,8 @@ import { gere } from "../lib/workspaces.ts";
 
 /**
  * ADA-319: Ajustes › Segurança (escopo do workspace).
- * Controles de domínios permitidos, aprovação de links, criação de bots, rotinas proativas e allowlist de apps.
- * Dono/admin edita; membro vê resumo somente leitura. Segue estritamente o Nod Design System.
+ * Controles de domínios permitidos, aprovação de links, criação/compartilhamento de bots, mensagens proativas e allowlist de apps.
+ * Dono/admin edita; membro vê resumo somente leitura. Usa apenas componentes existentes do Nod Design System (`grupoConfig`, `linhaConfig`, `.bt`).
  */
 
 const APPS_CATALOGO: readonly Pick<AppComLogo, "slug" | "nome">[] = [
@@ -55,7 +55,9 @@ function cabecalho(d: WorkspaceAtualDto): string {
   return `<div class="wsp-cab"><div><h2>Segurança</h2><p class="intro">${esc(d.nome)} · ${n} ${n === 1 ? "pessoa" : "pessoas"}</p></div></div>`;
 }
 
-function listaDeApps(permitidos: readonly string[], gestao: boolean, restrito: boolean, ocupado: boolean, campoApp: string, erroApp: string | null, marketplace: readonly Pick<AppComLogo, "slug" | "nome">[]): string {
+const passivo = (texto: string) => ({ tipo: "html" as const, html: `<span class="wsp-valor-passivo">${esc(texto)}</span>` });
+
+function linhasDeAppsAdmin(permitidos: readonly string[], ocupado: boolean, marketplace: readonly Pick<AppComLogo, "slug" | "nome">[]): string[] {
   const baseCatalogo = marketplace.length ? marketplace : APPS_CATALOGO;
   const selecionados = new Set(permitidos.map((s) => s.toLowerCase()));
   const nomesPorSlug = new Map(baseCatalogo.map((a) => [a.slug.toLowerCase(), a.nome]));
@@ -64,51 +66,65 @@ function listaDeApps(permitidos: readonly string[], gestao: boolean, restrito: b
     ...baseCatalogo.map((a) => ({ slug: a.slug, nome: a.nome })),
     ...extras.map((slug) => ({ slug, nome: slug })),
   ];
-  const chips = catalogo.map(({ slug, nome }) => {
-    const ativo = selecionados.has(slug.toLowerCase());
-    if (!gestao) {
-      return ativo ? `<span class="wsp-dominio-chip">${esc(nome)}</span>` : "";
-    }
-    return `<button type="button" class="wsp-app-chip${ativo ? " ativo" : ""}" data-act="wsp-app-alternar" data-slug="${esc(slug)}" aria-pressed="${ativo ? "true" : "false"}"${ocupado ? " disabled" : ""}>${esc(nome)}</button>`;
-  }).filter(Boolean).join("");
-  const form = gestao
-    ? `<form class="wsp-seg-form" data-form="wsp-app-adicionar" novalidate>
-        <input type="text" name="app" placeholder="outro-app (slug)" autocomplete="off" spellcheck="false" value="${esc(campoApp)}"${ocupado ? " disabled" : ""} aria-label="Adicionar slug de app permitido" />
-        <button type="submit" class="bt sm wsp-acao-pri"${ocupado ? " disabled" : ""}>Permitir</button>
-      </form>
-      ${erroApp ? `<p class="wsp-erro-inline" role="alert">${esc(erroApp)}</p>` : ""}`
-    : "";
-  const titulo = gestao ? "Apps permitidos" : "Apps liberados";
-  const detalhe = gestao
-    ? (restrito ? "Toque para ligar ou desligar apps, ou adicione outro pelo identificador (slug)" : "Ative a restrição acima para aplicar esta lista aos membros")
-    : (permitidos.length ? "Só estes apps podem ser conectados no workspace" : "Nenhum app liberado enquanto a restrição estiver ligada");
-  const corpo = chips || (!gestao ? '<span class="wsp-valor-passivo">Nenhum app liberado</span>' : "");
-  return `<div class="lc-linha wsp-seg-bloco"><span class="lc-txt"><b>${esc(titulo)}</b><small>${esc(detalhe)}</small><div class="wsp-apps-grade" role="group" aria-label="Apps permitidos">${corpo}</div>${form}</span></div>`;
+  return catalogo.map(({ slug, nome }) => linhaConfig({
+    titulo: nome,
+    controle: {
+      tipo: "switch",
+      ligado: selecionados.has(slug.toLowerCase()),
+      acao: "wsp-app-alternar",
+      dados: { slug },
+      desabilitado: ocupado,
+    },
+  }));
 }
 
-function blocoDominios(d: WorkspaceAtualDto, seg: SegurancaWorkspaceDto, t: TelaPessoas, gestao: boolean): string {
+function linhasDeAppsLeitura(permitidos: readonly string[], marketplace: readonly Pick<AppComLogo, "slug" | "nome">[]): string[] {
+  if (permitidos.length === 0) {
+    return [linhaConfig({
+      titulo: "Apps liberados",
+      detalhe: "Nenhum app liberado enquanto a restrição estiver ligada",
+      controle: passivo("Nenhum"),
+    })];
+  }
+  const baseCatalogo = marketplace.length ? marketplace : APPS_CATALOGO;
+  const nomesPorSlug = new Map(baseCatalogo.map((a) => [a.slug.toLowerCase(), a.nome]));
+  return permitidos.map((slug) => linhaConfig({
+    titulo: nomesPorSlug.get(slug.toLowerCase()) ?? slug,
+    controle: passivo("Liberado"),
+  }));
+}
+
+function linhasDominiosAdmin(d: WorkspaceAtualDto, seg: SegurancaWorkspaceDto, t: TelaPessoas): string[] {
   const doms = seg.dominiosPermitidos;
-  const detalhe = doms.length
-    ? "Só e-mails destes domínios recebem convite ou entram neste workspace"
-    : "Qualquer e-mail convidado ou com link pode entrar";
-  const chips = doms.length
-    ? `<ul class="wsp-dominios-lista">${doms.map((dom) => `<li class="wsp-dominio-chip"><span>@${esc(dom)}</span>${gestao ? `<button type="button" class="wsp-chip-remover" data-act="wsp-dominio-remover" data-dominio="${esc(dom)}" aria-label="Remover domínio ${esc(dom)}"${t.ocupado ? " disabled" : ""}>×</button>` : ""}</li>`).join("")}</ul>`
-    : (gestao ? "" : '<p class="wsp-valor-passivo">Sem restrição de domínio</p>');
+  // Uma linha só no celular (limite de 36 caracteres do DS): o texto longo mora na versão somente leitura.
+  const detalhe = doms.length ? "Só estes domínios podem entrar" : "Qualquer e-mail pode entrar";
   const sugestao = d.meuDominio && !doms.includes(d.meuDominio) ? d.meuDominio : "empresa.com.br";
-  const form = gestao
-    ? `<form class="wsp-seg-form" data-form="wsp-dominio-adicionar" novalidate>
-        <input type="text" name="dominio" placeholder="${esc(sugestao)}" autocomplete="off" spellcheck="false" value="${esc(t.campoDominio)}"${t.ocupado ? " disabled" : ""} aria-label="Adicionar domínio corporativo" />
-        <button type="submit" class="bt sm wsp-acao-pri"${t.ocupado ? " disabled" : ""}>Adicionar</button>
-      </form>
-      ${t.erroDominio ? `<p class="wsp-erro-inline" role="alert">${esc(t.erroDominio)}</p>` : ""}`
-    : "";
-  return `<div class="lc-linha wsp-seg-bloco" id="ajuste-seguranca-dominios" data-ajuste="seguranca-dominios"><span class="lc-txt"><b>Domínios de e-mail permitidos</b><small>${esc(detalhe)}</small>${chips}${form}</span></div>`;
+  const form = `<form class="wsp-seg-form" data-form="wsp-dominio-adicionar" novalidate>
+      <input type="text" name="dominio" placeholder="${esc(sugestao)}" autocomplete="off" spellcheck="false" value="${esc(t.campoDominio)}"${t.ocupado ? " disabled" : ""} aria-label="Adicionar domínio corporativo" />
+      <button type="submit" class="bt sm"${t.ocupado ? " disabled" : ""}>Adicionar</button>
+    </form>${t.erroDominio ? `<p class="wsp-erro-inline" role="alert">${esc(t.erroDominio)}</p>` : ""}`;
+  const cabeca = `<div class="lc-linha wsp-seg-bloco" id="ajuste-seguranca-dominios" data-ajuste="seguranca-dominios"><span class="lc-txt"><b>Domínios de e-mail permitidos</b><small>${esc(detalhe)}</small>${form}</span></div>`;
+  const itens = doms.map((dom) => linhaConfig({
+    titulo: `@${dom}`,
+    controle: {
+      tipo: "html",
+      html: `<button type="button" class="bt sm fantasma" data-act="wsp-dominio-remover" data-dominio="${esc(dom)}" aria-label="Remover domínio ${esc(dom)}"${t.ocupado ? " disabled" : ""}>Remover</button>`,
+    },
+  }));
+  return [cabeca, ...itens];
 }
 
 function renderSomenteLeitura(d: WorkspaceAtualDto, seg: SegurancaWorkspaceDto, marketplace: readonly Pick<AppComLogo, "slug" | "nome">[]): string {
-  const passivo = (texto: string) => ({ tipo: "html" as const, html: `<span class="wsp-valor-passivo">${esc(texto)}</span>` });
+  const doms = seg.dominiosPermitidos;
   const acesso = grupoConfig("Acesso ao workspace", [
-    blocoDominios(d, seg, { campoDominio: "", erroDominio: null } as TelaPessoas, false),
+    linhaConfig({
+      titulo: "Domínios de e-mail permitidos",
+      ajuste: "seguranca-dominios",
+      detalhe: doms.length
+        ? "Só e-mails destes domínios recebem convite ou entram neste workspace"
+        : "Qualquer e-mail convidado ou com link pode entrar",
+      controle: passivo(doms.length ? doms.map((dom) => `@${dom}`).join(", ") : "Sem restrição"),
+    }),
     linhaConfig({
       titulo: "Aprovação para entrar pelo link",
       ajuste: "seguranca-link-aprovacao",
@@ -137,7 +153,7 @@ function renderSomenteLeitura(d: WorkspaceAtualDto, seg: SegurancaWorkspaceDto, 
       detalhe: seg.appsRestrito ? "Só os apps da lista podem se conectar" : "Todos os apps do catálogo podem se conectar",
       controle: passivo(seg.appsRestrito ? "Restrito" : "Liberado"),
     }),
-    ...(seg.appsRestrito ? [listaDeApps(seg.appsPermitidos, false, seg.appsRestrito, false, "", null, marketplace)] : []),
+    ...(seg.appsRestrito ? linhasDeAppsLeitura(seg.appsPermitidos, marketplace) : []),
   ]);
   return `<section class="espaco-secao cfg-secao wsp-secao wsp-seguranca">
     ${cabecalho(d)}
@@ -162,7 +178,7 @@ export function renderSeguranca(t: TelaPessoas, marketplace: readonly Pick<AppCo
 
   const aviso = t.aviso ? `<p class="wsp-aviso" role="alert">${esc(t.aviso)}</p>` : "";
   const acesso = grupoConfig("Acesso ao workspace", [
-    blocoDominios(d, seg, t, true),
+    ...linhasDominiosAdmin(d, seg, t),
     linhaConfig({
       titulo: "Aprovação para entrar pelo link",
       ajuste: "seguranca-link-aprovacao",
@@ -205,7 +221,7 @@ export function renderSeguranca(t: TelaPessoas, marketplace: readonly Pick<AppCo
         : "Qualquer app do catálogo pode ser conectado",
       controle: { tipo: "switch", ligado: seg.appsRestrito, acao: "wsp-apps-restrito", desabilitado: t.ocupado },
     }),
-    ...(seg.appsRestrito || nApps > 0 ? [listaDeApps(seg.appsPermitidos, true, seg.appsRestrito, t.ocupado, t.campoApp, t.erroApp, marketplace)] : []),
+    ...(seg.appsRestrito || nApps > 0 ? linhasDeAppsAdmin(seg.appsPermitidos, t.ocupado, marketplace) : []),
   ]);
 
   return `<section class="espaco-secao cfg-secao wsp-secao wsp-seguranca">

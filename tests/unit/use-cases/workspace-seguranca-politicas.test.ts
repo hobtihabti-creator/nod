@@ -7,6 +7,7 @@ import { duplicarAgente } from "../../../src/use-cases/duplicar-agente.ts";
 import { emitirPlanoTurno } from "../../../src/use-cases/emitir-plano-turno.ts";
 import { habilitarConector } from "../../../src/use-cases/habilitar-conector.ts";
 import { concluirInstalarApp } from "../../../src/use-cases/instalar-app.ts";
+import { concluirOnboarding, criarBotDoOnboarding } from "../../../src/use-cases/onboarding.ts";
 import { pedirAcesso } from "../../../src/use-cases/pedir-acesso.ts";
 import { registrarConector } from "../../../src/use-cases/registrar-conector.ts";
 import { reservarAppSlack } from "../../../src/use-cases/slack/levar.ts";
@@ -85,6 +86,24 @@ describe("ADA-319: políticas de segurança do workspace nos casos de uso", () =
 
       const planoAdmin = (await executar(deps, emitirPlanoTurno, { turnoId: turnoBase!.id, machineId: "m1", executor: "local", harnesses: { "claude-cli": PRONTO } })).data;
       expect(planoAdmin.catalogo.ferramentas.some((f) => f.nome === "criar_bots")).toBe(true);
+    });
+
+    it("onboarding de membro novo em workspace 'Só admins' (onboarding.ts:201): criarBotDoOnboarding recusa com nao_permitido (criacao_bots_bloqueada), enquanto garantirNod e concluirOnboarding sem bot funcionam", async () => {
+      const mem = depsEmMemoria(MARLON, { relogio: () => AGORA });
+      const { deps, banco } = mem;
+
+      definirSegurancaEmMemoria(banco, TENANT_PADRAO, { criacaoBots: "admins" });
+      definirPapelEmMemoria(banco, MARLON, "membro");
+
+      await expect(
+        criarBotDoOnboarding(deps, { nome: "Atendente", descricao: "Triagem de mensagens e suporte." }),
+      ).rejects.toMatchObject({ codigo: "nao_permitido", cause: "criacao_bots_bloqueada" });
+      expect((await deps.repos.onboarding.buscar()).botId).toBeNull();
+
+      // Concluir o onboarding sem bot continua possível para não prender o membro na entrada.
+      const { data: concluidoSemBot } = await executar(deps, concluirOnboarding, {});
+      expect(concluidoSemBot.concluidoEm).toBe(AGORA);
+      expect(concluidoSemBot.botId).toBeNull();
     });
 
     it("criacaoBots = 'desligado': bloqueia até o dono na criação, duplicação e Slack, mas mantém criarAgenteSemReserva (Nod) liberado", async () => {

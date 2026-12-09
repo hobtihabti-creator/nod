@@ -13,7 +13,7 @@ import type { ConfigGithubApp } from "../../src/repositories/github-app.repo.ts"
 import type { AnexoDaConversa, MimeAnexo, RecusasMidia } from "../../src/contracts/anexo.ts";
 import type { LinhaOnboarding } from "../../src/repositories/onboarding.repo.ts";
 import type { MaquinaSsh } from "../../src/repositories/maquinas-ssh.repo.ts";
-import type { ComposicaoRaioX, ExecucaoRaioX, Preferencias } from "../../src/contracts/raio-x.ts";
+import { EXPERIMENTOS_DESLIGADOS, type ComposicaoRaioX, type ExecucaoRaioX, type Preferencias } from "../../src/contracts/raio-x.ts";
 import type { CatalogoDeComandos } from "../../src/contracts/comandos.ts";
 import type { UsoDoPlano } from "../../src/contracts/uso-do-plano.ts";
 import { ESTADO_MAX_BYTES_ARTEFATO, type Artefato, type EstadoArtefato, type VersaoArtefato } from "../../src/contracts/artefato.ts";
@@ -3942,7 +3942,7 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
             ...(p.modoDev !== undefined ? { modoDev: p.modoDev } : {}),
             ...(p.usoDoMac !== undefined ? { usoDoMac: p.usoDoMac } : {}),
             ...(p.ordemIas !== undefined ? { ordemIas: p.ordemIas } : {}),
-            ...(p.experimentos !== undefined ? { experimentos: { ...atual().experimentos, ...p.experimentos } } : {}),
+            ...(p.experimentos !== undefined ? { experimentos: { ...EXPERIMENTOS_DESLIGADOS, ...atual().experimentos, ...p.experimentos } } : {}),
           };
           b.preferencias.set(chave, nova);
           return nova;

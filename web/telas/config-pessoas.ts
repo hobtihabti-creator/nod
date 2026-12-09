@@ -152,7 +152,7 @@ function linhaDoLink(d: WorkspaceAtualDto, t: TelaPessoas, agora: number): strin
 function linhaDoPedidoLink(p: PedidoLinkDto, ocupado: boolean, agora: number): string {
   const papel = p.papel === "admin" ? "Admin" : "Membro";
   const ic = htmlAvatarDaPessoa({ nome: p.nome, email: p.email, chave: p.email || p.id });
-  const ctrl = `${botaoTexto("wsp-pedido-recusar", "Recusar", { dados: { id: p.id }, classe: "sm fantasma", desabilitado: ocupado })}${botaoTexto("wsp-pedido-aprovar", "Aprovar", { dados: { id: p.id }, classe: "sm wsp-acao-pri", desabilitado: ocupado })}`;
+  const ctrl = `${botaoTexto("wsp-pedido-recusar", "Recusar", { dados: { id: p.id }, classe: "sm fantasma", desabilitado: ocupado })}${botaoTexto("wsp-pedido-aprovar", "Aprovar", { dados: { id: p.id }, classe: "sm", desabilitado: ocupado })}`;
   return linhaConfig({
     titulo: p.nome || p.email,
     detalhe: `${p.email} · pediu ${haQuantoTempo(p.criadoEm, agora)} · como ${papel}`,

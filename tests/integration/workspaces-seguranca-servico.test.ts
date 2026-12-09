@@ -12,6 +12,7 @@ import { criarRepos } from "../../src/repositories/index.ts";
 import * as repoContas from "../../src/repositories/contas.repo.ts";
 import type { Escopo, Tx } from "../../src/shared/types.ts";
 import type { Quem } from "../../src/use-cases/conta.ts";
+import { concluirOnboarding, criarBotDoOnboarding, garantirNod } from "../../src/use-cases/onboarding.ts";
 import type { Deps } from "../../src/use-cases/tipos.ts";
 import { depsSobreTrx, MARLON, servicosDeTeste, useCasesDeTeste } from "../helpers/deps-l6.ts";
 import { describeIntegracao } from "../helpers/integracao.ts";
@@ -227,7 +228,22 @@ describeIntegracao("ADA-319: segurança do workspace, enforcement no servidor e 
         expect((await m.w.estado(dono.escopo!)).membros.map((x) => x.email)).not.toContain(candidatoRecusado.email);
         expect(m.avisos.some((a) => a.texto.includes("não aprovou") || a.texto.includes("recus"))).toBe(true);
 
-        // 4) Rotas HTTP de bots (/agentes e /duplicar): membro bloqueado sob "admins", admin cria, dono bloqueado sob "desligado".
+        // 4) Rotas HTTP de bots (/agentes e /duplicar) e onboarding (onboarding.ts:201) no Postgres real:
+        // sob "admins", membro novo ganha o Nod e conclui o onboarding sem bot, mas criarBotDoOnboarding recusa com nao_permitido; admin cria normalmente.
+        await vincularEscopo(trx, membro.escopo!);
+        const depsMembroOnb = depsSobreTrx(trx, membro.escopo!);
+        await garantirNod(depsMembroOnb, {});
+        await expect(
+          criarBotDoOnboarding(depsMembroOnb, { nome: "Atendente", descricao: "Triagem inicial." }),
+        ).rejects.toMatchObject({ codigo: "nao_permitido", cause: "criacao_bots_bloqueada" });
+        const onbConcluido = await concluirOnboarding(depsMembroOnb, {});
+        expect(onbConcluido.data.botId).toBeNull();
+
+        await vincularEscopo(trx, admin.escopo!);
+        const depsAdminOnb = depsSobreTrx(trx, admin.escopo!);
+        const onbAdmin = await criarBotDoOnboarding(depsAdminOnb, { nome: "Secretária", descricao: "Agenda e pendências." });
+        expect(onbAdmin.data.agente.nome).toBe("Secretária");
+
         const botMembro = await srv.chamar(sMembro, "POST", "agentes", { dono: "pessoa", nome: "Proibido" });
         expect(botMembro.status).toBe(403);
 

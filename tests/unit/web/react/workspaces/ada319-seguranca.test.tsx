@@ -67,9 +67,12 @@ describe("ADA-319 · Ajustes › Segurança (telas)", () => {
     expect(html).toContain('<option value="admins" selected>Só admins e dono</option>');
     expect(html).toContain('data-act="wsp-proativas"');
     expect(html).toContain('data-act="wsp-apps-restrito"');
-    expect(html).toContain('data-act="wsp-app-alternar" data-slug="slack" aria-pressed="true"');
-    expect(html).toContain('data-act="wsp-app-alternar" data-slug="custom_mcp" aria-pressed="true"');
-    expect(html).toContain('data-form="wsp-app-adicionar"');
+    expect(html).toContain('role="switch" aria-checked="true" aria-label="Slack" data-act="wsp-app-alternar" data-slug="slack"');
+    expect(html).toContain('role="switch" aria-checked="true" aria-label="custom_mcp" data-act="wsp-app-alternar" data-slug="custom_mcp"');
+    expect(html).not.toContain("wsp-acao-pri");
+    expect(html).not.toContain("wsp-app-chip");
+    expect(html).not.toContain("wsp-dominio-chip");
+    expect(html).not.toContain('data-form="wsp-app-adicionar"');
   });
 
   it("para membro comum, renderiza apenas leitura sem switches, seletores ou formulários de edição", () => {
@@ -81,10 +84,10 @@ describe("ADA-319 · Ajustes › Segurança (telas)", () => {
     expect(html).toContain("Pausadas");
     expect(html).toContain("Restrito");
     expect(html).toContain("Slack");
+    expect(html).toContain("Liberado");
     expect(html).not.toContain('role="switch"');
     expect(html).not.toContain("<select");
     expect(html).not.toContain('data-form="wsp-dominio-adicionar"');
-    expect(html).not.toContain('data-form="wsp-app-adicionar"');
     expect(html).not.toContain('data-act="wsp-dominio-remover"');
   });
 

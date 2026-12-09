@@ -311,12 +311,6 @@ describe("o controlador", () => {
       expect(t.estado().ocupado).toBe(false);
     });
 
-    await t.forms["wsp-app-adicionar"]!(form({ app: "notion_custom" }));
-    await vi.waitFor(() => {
-      expect(definirSeguranca).toHaveBeenLastCalledWith({ appsPermitidos: ["slack", "notion_custom"], appsRestrito: true });
-      expect(t.estado().ocupado).toBe(false);
-    });
-
     await t.acoes["wsp-pedido-aprovar"]!({ dataset: { id: "ped-1" } } as unknown as HTMLElement);
     await vi.waitFor(() => {
       expect(aprovarPedidoLink).toHaveBeenCalledWith("ped-1");

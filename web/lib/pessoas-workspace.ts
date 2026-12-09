@@ -54,18 +54,16 @@ export type TelaPessoas = {
   endereco: { valor: string; problema: "formato" | "reservado" | "em_uso" | null } | null;
   excluindo: boolean;
   erroCampo: string | null;
-  /** ADA-319: rascunhos e erros inline dos controles de Segurança. */
+  /** ADA-319: rascunho e erro inline do controle de domínios em Segurança. */
   campoDominio: string;
   erroDominio: string | null;
-  campoApp: string;
-  erroApp: string | null;
 };
 
 export const TELA_PESSOAS_INICIAL: TelaPessoas = {
   dados: null, carregando: false, erro: null, aviso: null, papelConvite: "membro", campo: "", resultados: [], novos: [], enviando: false, convidando: false,
   menu: null, cancelados: [], removendo: null, posse: null, linkForm: null, copiado: false, historico: null, sair: null, ocupado: false,
   editando: null, endereco: null, excluindo: false, erroCampo: null,
-  campoDominio: "", erroDominio: null, campoApp: "", erroApp: null,
+  campoDominio: "", erroDominio: null,
 };
 
 export type ApiDePessoas = {
@@ -292,22 +290,6 @@ export function criarTelaPessoas(d: DepsDePessoas) {
     await salvarSeguranca({ appsPermitidos: prox, appsRestrito: true });
   }
 
-  async function adicionarAppPermitido(bruto: string): Promise<void> {
-    const slug = bruto.trim().toLowerCase();
-    if (!slug) { mudar({ campoApp: "", erroApp: "Digite o identificador do app (ex.: slack)." }); return; }
-    if (!/^[a-z0-9_-]{1,64}(\/[a-z0-9_-]{1,64})?$/.test(slug) || slug.includes("--")) {
-      mudar({ campoApp: bruto, erroApp: "Use letras minúsculas, números, hífen, sublinhado ou autor/app." });
-      return;
-    }
-    const atuais = t.dados?.politicas?.appsPermitidos ?? [];
-    if (atuais.includes(slug)) { mudar({ campoApp: "", erroApp: null }); return; }
-    const ok = await gravar(async (api) => {
-      if (!api.definirSeguranca) throw new Error("seguranca_indisponivel");
-      await api.definirSeguranca({ appsPermitidos: [...atuais, slug], appsRestrito: true });
-    }, { campoApp: "", erroApp: null });
-    if (!ok) mudar({ campoApp: bruto });
-  }
-
   const acoes: Record<string, (el: HTMLElement) => Promise<void> | void> = {
     "wsp-menu": (el) => mudar({ menu: t.menu === dado(el, "id") ? null : dado(el, "id"), removendo: null, posse: null }),
     "wsp-reenviar": async (el) => {
@@ -395,7 +377,6 @@ export function criarTelaPessoas(d: DepsDePessoas) {
     "wsp-salvar-endereco": (form) => salvarCampo("endereco", String(new FormData(form).get("endereco") ?? "")),
     "wsp-excluir": (form) => excluir(String(new FormData(form).get("confirmacao") ?? "")),
     "wsp-dominio-adicionar": (form) => adicionarDominio(String(new FormData(form).get("dominio") ?? "")),
-    "wsp-app-adicionar": (form) => adicionarAppPermitido(String(new FormData(form).get("app") ?? "")),
   };
 
   return {
