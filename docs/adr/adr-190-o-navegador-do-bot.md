@@ -471,3 +471,52 @@ todos, o `renovar` (troca de aba) nem o segredo na página (NOD-507), e leva a c
 Chrome ligado, aba ativa, a mesma `chaveDaImagem` da web): mudou, inclusive pela troca de aba que vem do próprio stream
 sem `renovar`, ele cai em vez de sair depois do ACK. A reconexão da web segue 1, 2, 4 e 8 s, agora com
 até 20% a menos ao acaso para as abas que caíram juntas não voltarem no mesmo instante.
+
+### Emenda de 2026-12-08 — a janela que o site abre é aba de primeira classe (XUM-65)
+
+Medido em 2026-12-08 (agent-browser 0.43.0): `window.open('about:blank')` vira uma aba nova ativa em about:blank, que
+só depois navega para o login; o `target=_blank` vira aba ativa já no endereço; quando o popup fecha, o agent-browser
+ativa a aba que escolher. O portão tratava todo about:blank ativo como aba perdida e voltava para a primeira página
+http: no "Entrar com o Google" o alvo voltava para a loja, o popup navegava em segundo plano e nem o bot nem a pessoa o
+viam.
+
+O portão guarda em memória, por bot, as abas da última observação (motor ou stream) e as janelas novas, com a aba de
+origem e a hora (`domain/navegador-janelas.ts`). A primeira observação depois de ligar só aprende as abas. Regras:
+
+- about:blank de janela nova com menos de 15 s é transitório e continua sendo o alvo. Depois disso, e no about:blank
+  que não é janela nova (Chrome reaberto), vale a regra antiga.
+- A janela que era o alvo e fechou devolve o alvo à aba que a abriu, se ela ainda existe. A troca de aba pedida (pelo bot
+  ou pela pessoa) vale mais que essa volta.
+- A janela do site vira o aviso "Janela nova" na vista. Sem ferramenta no meio (a pessoa no controle clicou no login),
+  o alvo e o stream vão para ela na hora. O próximo resultado de ferramenta conta ao bot uma vez (`janela_nova` ou
+  `janela_fechou`, com o número da aba e a de origem), e `navegador_abas` marca `janela_do_site`. Depois de clicar,
+  apertar tecla, clicar por pixel ou `procurar … clicar`, o portão confere as abas uma vez e espera até 3 s o popup
+  sair do branco.
+- A aba que o nod abre (`navegador_abas nova`, `nova_aba`) não é janela do site.
+- A pausa não guarda as janelas do site (a URL do OAuth carrega code/state), e o registro recomeça quando o Chrome
+  fecha ou religa.
+
+O popup herda o perfil e o controle do Chrome do bot (o controle é do navegador inteiro, não da aba). Popup que o
+Chrome bloqueia não cria target e fica fora desta emenda. Gatilho de reversão: se o agent-browser passar a informar o
+`openerId` do target, a origem sai dele, e não da aba em que o bot estava.
+
+Revisão do mesmo dia (XUM-65):
+
+- A reconciliação que o stream dispara (`seguirJanela`) não corre por dentro de uma ferramenta do bot nem da ação
+  aprovada: a ferramenta espera a que já anda, e a que chega no meio fica para o fim dela. Antes, a troca de aba caía
+  entre a conferência do alvo (pixel, tecla, seletor) e o clique, que acertava o popup.
+- A ação aprovada guarda a aba em que a pessoa viu a pergunta; se o alvo foi para outra (a janela do site abriu ou fechou
+  enquanto ela decidia), nada roda e o bot recebe `aba_mudou`.
+- A volta à aba de origem também vale quando o próprio bot fecha o popup (`navegador_abas fechar`); perde para a janela
+  do site que abriu ativa na mesma observação (o consentimento seguinte, o 3DS) e para a aba que o nod ou a pessoa
+  escolheu (`nova_aba`, `abas nova`, a barra de endereço).
+- A pausa também não guarda a aba que está no OAuth na mesma aba: URL com parâmetro de credencial da política sensível
+  do XUM-55 (`code`, `state`, `#access_token`…) não volta na retomada.
+- Com o pedido de login ou de ajuda aberto, a faixa da vista mostra o pedido, não a "Janela nova". Encerrar, desligar ou
+  perder o Chrome limpa o registro e o aviso.
+
+QA do mesmo dia (XUM-65, Chromium real): o site fechou o popup depois de o bot ler, sem stream nem clique dele, e o
+clique seguinte do bot foi para o agent-browser com o target velho; ele achou a referência por papel e nome na aba que
+sobrou e o "Continuar" do popup apertou o "Continuar" da loja. Com janela do site aberta, cada passo confere as abas
+antes; se a janela do site mudou o alvo de aba, só a leitura segue. A ação não roda (`aba_mudou`) e o bot recebe
+`janela_fechou` (ou `janela_nova`) no mesmo resultado. Custa uma ida a `abas` (e `url`) por passo enquanto a janela existir.
