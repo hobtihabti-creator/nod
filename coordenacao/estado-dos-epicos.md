@@ -1,13 +1,13 @@
 # Estado dos épicos
 
-Atualizado em 2026-12-08 · `marlonwlv/nod:main` em `f4c145a`.
+Atualizado em 2026-12-09 · `marlonwlv/nod:main` em `c091ea5`.
 Cada lado atualiza só as linhas do próprio épico. A revisão detalhada está em `revisoes/`.
 
 | Épico | Branch | Head | Dono | Fase | Próximo passo |
 |---|---|---|---|---|---|
-| ADA-319 · Controles do admin | `frente/ada-319-controles-admin` | `65d4905` | Belucci | Código pronto, em revisão | Corrigir os itens de `revisoes/ada-319.md`, mandar os prints da Segurança ao Marlon, prints claro/escuro/390 px e vídeo |
-| ADA-326 · Galeria de bots, times e skills | `frente/ada-326-galeria-de-bots` | `2e6d6fe` | Pablo | Spec alinhada ao Notion, em revisão (PR #2) | Revisão do Belucci; mandar ao Marlon o rascunho da galeria e da revisão de instalação e as perguntas 12–18; codar depois do ADA-319 na `main` |
-| ADA-327 · Bot em reuniões | `frente/ada-327-bot-em-reunioes` | `149ac96` | Pablo | Spec alinhada ao Notion, em revisão (PR #3) | Revisão do Belucci; mandar ao Marlon a proposta do Recall.ai, os prints do cartão e do aviso e as perguntas 19–29 |
+| ADA-319 · Controles do admin | `frente/ada-319-controles-admin` | `a261468` | Belucci | Revisão DS atendida, 9 prints no PR #1 | Conferir revisão do Pablo sobre `a261468`, mandar os prints da Segurança ao Marlon, rodar CI Linux (Node 24.19.0) e gravar vídeo ≤ 2 min |
+| ADA-326 · Galeria de bots, times e skills | `frente/ada-326-galeria-de-bots` | `2e6d6fe` | Pablo | Spec alinhada ao Notion; revisão de cruzamento comentada no PR #2 | Ajustar nomes citados no cruzamento (`exigirAppPermitido`), mandar ao Marlon o rascunho da galeria/revisão e perguntas 12–18; codar depois do ADA-319 na `main` |
+| ADA-327 · Bot em reuniões | `frente/ada-327-bot-em-reunioes` | `149ac96` | Pablo | Spec alinhada ao Notion; revisão de cruzamento comentada no PR #3 | Mandar ao Marlon a proposta do Recall.ai, os prints do cartão/aviso e perguntas 19–29 |
 | ADA-318 · Bot do time no Slack | nenhuma | — | ninguém | Parado | Esperar o Marlon dizer o que ainda está aberto (`revisoes/ada-318.md`) |
 
 ## O que vale para os três
