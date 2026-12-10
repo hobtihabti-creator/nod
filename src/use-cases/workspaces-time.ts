@@ -120,6 +120,8 @@ function erroDoCodigo(codigo: string): ErroDeDominio {
       return estadoInvalido("vencido");
     case "esgotado":
       return estadoInvalido("esgotado");
+    case "link_invalido":
+      return estadoInvalido("link_invalido");
     case "precisa_sucessor":
       return invalido("precisa_sucessor");
     case "sozinho":
@@ -943,12 +945,19 @@ export function servicoWorkspaces(d: DepsWorkspaces) {
     async decidirPedidoLink(escopo: Escopo, pedidoId: string, aprovar: boolean): Promise<{ ok: true; status: "ok" | "ja_membro"; pessoaId: string | null }> {
       if (!UUID.test(pedidoId)) throw naoEncontrado("pedido");
       const avisos: Aviso[] = [];
-      const r = await d.transacao(async (trx) => {
+      const r = await d.transacao(async (trx): Promise<
+        | { tipo: "encerrado_dominio"; dominios: readonly string[] }
+        | { tipo: "encerrado_codigo"; codigo: string }
+        | { tipo: "decidido"; resposta: { ok: true; status: "ok" | "ja_membro"; pessoaId: string | null } }
+      > => {
         const { dados } = await exigirGestao(trx, escopo);
         const res = await ws.decidirPedidoLink(trx, escopo, pedidoId, aprovar);
         if (res.status === "dominio_recusado") {
           const seg = await ws.segurancaDoWorkspace(trx, escopo.tenantId);
-          throw new ErroDominioWorkspace(seg.dominiosPermitidos);
+          return { tipo: "encerrado_dominio", dominios: seg.dominiosPermitidos };
+        }
+        if (res.status === "invalido" || res.status === "vencido" || res.status === "esgotado") {
+          return { tipo: "encerrado_codigo", codigo: res.status === "invalido" ? "link_invalido" : res.status };
         }
         if (res.status === "nao_encontrado") throw naoEncontrado("pedido");
         if (res.status !== "ok" && res.status !== "ja_membro") throw erroDoCodigo(res.status);
@@ -967,15 +976,17 @@ export function servicoWorkspaces(d: DepsWorkspaces) {
             if (onde) await ws.herdarApresentacao(trx, onde, { tenantId: escopo.tenantId, pessoaId: res.pessoaId }, d.agora());
             avisos.push({
               escopo: { tenantId: escopo.tenantId, pessoaId: res.pessoaId },
-              texto: textoDeBoasVindas({ workspace: dados.nome, criou: false, papel: "membro", quem }),
+              texto: textoDeBoasVindas({ workspace: dados.nome, criou: false, papel: res.papel ?? "membro", quem }),
               payload: { kind: "workspace", tipo: "entrou", workspace: dados.nome, tenantId: escopo.tenantId },
             });
           }
         }
-        return { ok: true as const, status: res.status as "ok" | "ja_membro", pessoaId: res.pessoaId };
+        return { tipo: "decidido", resposta: { ok: true, status: res.status as "ok" | "ja_membro", pessoaId: res.pessoaId } };
       });
+      if (r.tipo === "encerrado_dominio") throw new ErroDominioWorkspace(r.dominios);
+      if (r.tipo === "encerrado_codigo") throw erroDoCodigo(r.codigo);
       await avisarDepois(avisos);
-      return r;
+      return r.resposta;
     },
 
     /** Laço de fundo (escopo do Marlon, 01/12): o lembrete do convite pendente sai uma vez, 3 dias depois. */

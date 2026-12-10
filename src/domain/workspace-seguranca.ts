@@ -11,7 +11,7 @@ import { gere, type Papel } from "./workspace-time.ts";
 export const MODOS_CRIACAO_BOTS = ["todos", "admins", "desligado"] as const;
 export type ModoCriacaoBots = (typeof MODOS_CRIACAO_BOTS)[number];
 
-export const ESTADOS_PEDIDO_LINK = ["pendente", "aprovado", "recusado"] as const;
+export const ESTADOS_PEDIDO_LINK = ["pendente", "aprovado", "recusado", "encerrado"] as const;
 export type EstadoPedidoLink = (typeof ESTADOS_PEDIDO_LINK)[number];
 
 export const MAX_DOMINIOS_PERMITIDOS = 50;
@@ -204,6 +204,8 @@ export function fraseEventoSeguranca(tipo: string, ator: string, detalhe: string
       return `${ator} aprovou entrada pelo link${detalhe ? ` de ${detalhe}` : ""}`;
     case "pedido_link_recusado":
       return `${ator} recusou entrada pelo link${detalhe ? ` de ${detalhe}` : ""}`;
+    case "pedido_link_encerrado":
+      return `Pedido de entrada pelo link encerrado${detalhe ? `: ${detalhe}` : ""}`;
     default:
       return null;
   }

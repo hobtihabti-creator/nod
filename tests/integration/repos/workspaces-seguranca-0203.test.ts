@@ -228,4 +228,82 @@ describeIntegracao("workspaces: controles de segurança do admin (0203)", () => 
       expect(tipos).toEqual(["pedido_link_criado", "pedido_link_criado", "pedido_link_aprovado", "pedido_link_recusado"]);
     });
   });
+
+  it("link trocado ou vencido: encerra pedido antigo com motivo, libera novo pedido e devolve o papel do link", async () => {
+    await desfeita(async (tx) => {
+      const dono = await conta(tx, "leapy.test");
+      const w = await criarWorkspace(tx, dono.id);
+      await tx`select nod_definir_seguranca_workspace(${w.o_tenant_id}, ${w.o_pessoa_id}, null, true, null, null, null)`;
+
+      const tokenA = await linkConvite(tx, w.o_tenant_id, w.o_pessoa_id, 5);
+      const cand1 = await conta(tx, "leapy.test");
+      const cand2 = await conta(tx, "leapy.test");
+      const cand3 = await conta(tx, "leapy.test");
+
+      // Caso A: cand1 pede no link A, link A é cancelado e substituído por B (admin), aprovação encerra ped1A com 'invalido' e cand1 pede de novo em B.
+      const [ped1A] = await tx<{ o_status: string; o_pedido_id: string }[]>`
+        select o_status, o_pedido_id from nod_pedir_entrada_link(${hash(tokenA)}, ${cand1.id}, 'Cand Um', 'CU')`;
+      expect(ped1A?.o_status).toBe("pendente");
+
+      await tx`update convites set estado = 'cancelado', resolvido_em = clock_timestamp() where token_hash = ${hash(tokenA)}`;
+      const tokenB = randomUUID();
+      await tx`
+        insert into convites (tenant_id, tipo, email, papel, token_hash, criado_por, expira_em, limite)
+        values (${w.o_tenant_id}, 'link', null, 'admin', ${hash(tokenB)}, ${w.o_pessoa_id}, '2999-01-01', 5)`;
+
+      const [decInvalido] = await tx<{ o_status: string; o_papel: string | null }[]>`
+        select o_status, o_papel from nod_decidir_pedido_link(${w.o_tenant_id}, ${w.o_pessoa_id}, ${ped1A!.o_pedido_id}, true)`;
+      expect(decInvalido).toEqual({ o_status: "invalido", o_papel: null });
+
+      const [rowEncerrado] = await tx<{ estado: string; motivo_encerramento: string | null }[]>`
+        select estado, motivo_encerramento from workspace_pedidos_link where id = ${ped1A!.o_pedido_id}`;
+      expect(rowEncerrado).toEqual({ estado: "encerrado", motivo_encerramento: "invalido" });
+
+      const [ped1B] = await tx<{ o_status: string; o_pedido_id: string }[]>`
+        select o_status, o_pedido_id from nod_pedir_entrada_link(${hash(tokenB)}, ${cand1.id}, 'Cand Um', 'CU')`;
+      expect(ped1B?.o_status).toBe("pendente");
+      expect(ped1B?.o_pedido_id).not.toBe(ped1A?.o_pedido_id);
+
+      const [aprovAdmin] = await tx<{ o_status: string; o_papel: string | null }[]>`
+        select o_status, o_papel from nod_decidir_pedido_link(${w.o_tenant_id}, ${w.o_pessoa_id}, ${ped1B!.o_pedido_id}, true)`;
+      expect(aprovAdmin).toEqual({ o_status: "ok", o_papel: "admin" });
+
+      // Caso B: cand2 e cand3 pedem em um link C; link C vence -> nod_decidir_pedido_link encerra ped2C como 'vencido';
+      // depois admin emite link D (cancelando C) e cand3 pede novamente pelo link D, auto-encerrando ped3C.
+      await tx`update convites set estado = 'cancelado', resolvido_em = clock_timestamp() where token_hash = ${hash(tokenB)}`;
+      const tokenC = randomUUID();
+      await tx`
+        insert into convites (tenant_id, tipo, email, papel, token_hash, criado_por, expira_em, limite)
+        values (${w.o_tenant_id}, 'link', null, 'membro', ${hash(tokenC)}, ${w.o_pessoa_id}, '2999-01-01', 5)`;
+      const [ped2C] = await tx<{ o_status: string; o_pedido_id: string }[]>`
+        select o_status, o_pedido_id from nod_pedir_entrada_link(${hash(tokenC)}, ${cand2.id}, 'Cand Dois', 'CD')`;
+      expect(ped2C?.o_status).toBe("pendente");
+      const [ped3C] = await tx<{ o_status: string; o_pedido_id: string }[]>`
+        select o_status, o_pedido_id from nod_pedir_entrada_link(${hash(tokenC)}, ${cand3.id}, 'Cand Tres', 'CT')`;
+      expect(ped3C?.o_status).toBe("pendente");
+
+      await tx`update convites set expira_em = clock_timestamp() - interval '1 minute' where token_hash = ${hash(tokenC)}`;
+      const [decVencido] = await tx<{ o_status: string; o_papel: string | null }[]>`
+        select o_status, o_papel from nod_decidir_pedido_link(${w.o_tenant_id}, ${w.o_pessoa_id}, ${ped2C!.o_pedido_id}, true)`;
+      expect(decVencido).toEqual({ o_status: "vencido", o_papel: null });
+
+      const [rowVencido] = await tx<{ estado: string; motivo_encerramento: string | null }[]>`
+        select estado, motivo_encerramento from workspace_pedidos_link where id = ${ped2C!.o_pedido_id}`;
+      expect(rowVencido).toEqual({ estado: "encerrado", motivo_encerramento: "vencido" });
+
+      await tx`update convites set estado = 'cancelado', resolvido_em = clock_timestamp() where token_hash = ${hash(tokenC)}`;
+      const tokenD = randomUUID();
+      await tx`
+        insert into convites (tenant_id, tipo, email, papel, token_hash, criado_por, expira_em, limite)
+        values (${w.o_tenant_id}, 'link', null, 'membro', ${hash(tokenD)}, ${w.o_pessoa_id}, '2999-01-01', 5)`;
+      const [ped3D] = await tx<{ o_status: string; o_pedido_id: string }[]>`
+        select o_status, o_pedido_id from nod_pedir_entrada_link(${hash(tokenD)}, ${cand3.id}, 'Cand Tres', 'CT')`;
+      expect(ped3D?.o_status).toBe("pendente");
+      expect(ped3D?.o_pedido_id).not.toBe(ped3C?.o_pedido_id);
+
+      const [rowAutoEncerrado] = await tx<{ estado: string; motivo_encerramento: string | null }[]>`
+        select estado, motivo_encerramento from workspace_pedidos_link where id = ${ped3C!.o_pedido_id}`;
+      expect(rowAutoEncerrado).toEqual({ estado: "encerrado", motivo_encerramento: "invalido" });
+    });
+  });
 });

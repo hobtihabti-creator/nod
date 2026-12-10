@@ -358,7 +358,20 @@ export function criarTelaPessoas(d: DepsDePessoas) {
     "wsp-apps-restrito": () => void salvarSeguranca({ appsRestrito: !(t.dados?.politicas?.appsRestrito ?? false) }),
     "wsp-app-alternar": (el) => { const slug = el.dataset.slug ?? ""; if (slug) void alternarAppPermitido(slug); },
     "wsp-dominio-remover": (el) => { const dom = el.dataset.dominio ?? ""; if (dom) void removerDominio(dom); },
-    "wsp-pedido-aprovar": (el) => { const pedidoId = dado(el, "id"); if (pedidoId) void gravar(async (api) => { if (!api.aprovarPedidoLink) throw new Error("seguranca_indisponivel"); await api.aprovarPedidoLink(pedidoId); }); },
+    "wsp-pedido-aprovar": (el) => {
+      const pedidoId = dado(el, "id");
+      if (!pedidoId) return;
+      void gravar(async (api) => {
+        if (!api.aprovarPedidoLink) throw new Error("seguranca_indisponivel");
+        try {
+          await api.aprovarPedidoLink(pedidoId);
+        } catch (e) {
+          const dados = await api.estado().catch(() => null);
+          if (dados) t = { ...t, dados };
+          throw e;
+        }
+      });
+    },
     "wsp-pedido-recusar": (el) => { const pedidoId = dado(el, "id"); if (pedidoId) void gravar(async (api) => { if (!api.recusarPedidoLink) throw new Error("seguranca_indisponivel"); await api.recusarPedidoLink(pedidoId); }); },
   };
 

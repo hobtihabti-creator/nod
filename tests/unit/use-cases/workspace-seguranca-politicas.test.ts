@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { descreverNegacao } from "../../../src/domain/estado-degradacao.ts";
 import { avisarPessoa } from "../../../src/use-cases/avisar-pessoa.ts";
 import { chamarFerramentaFase1 } from "../../../src/use-cases/chamar-ferramenta.ts";
 import { concederLote } from "../../../src/use-cases/conceder.ts";
@@ -250,7 +251,7 @@ describe("ADA-319: políticas de segurança do workspace nos casos de uso", () =
       expect(busca.data.conteudo).not.toContain("gmail");
       expect(busca.data.conteudo).toContain("slack--time");
 
-      // apps_usar recusado ao tentar acionar ferramenta do Gmail presente no planoAntigo.
+      // apps_usar recusado ao tentar acionar ferramenta do Gmail presente no planoAntigo -> app_bloqueado_workspace.
       const usar = await chamarFerramentaFase1(deps, {
         turnoId: bot.turnoId,
         agenteId: bot.agenteId,
@@ -258,9 +259,10 @@ describe("ADA-319: políticas de segurança do workspace nos casos de uso", () =
         argumentos: { ferramenta: "gmail__listar_emails", argumentos: {} },
         plano: planoAntigo,
       });
-      expect(usar.data).toMatchObject({ ok: false, negacao: { motivo: "fora_do_catalogo", terminal: true } });
+      expect(usar.data).toMatchObject({ ok: false, negacao: { motivo: "app_bloqueado_workspace", terminal: true } });
 
-      // Chamada direta ao Gmail em turno ativo com plano antigo também é negada com fora_do_catalogo.
+      // Novo turno ativo: apps_usar com planoNovo (Gmail já omitido do catálogo) devolve erro explícito app_bloqueado_workspace sem bloquear o turno,
+      // e em seguida a chamada direta com planoAntigo no mesmo turno2 é negada de forma terminal.
       const turno2 = await deps.repos.turnos.enfileirar({
         executor: "catcher",
         conversaId: bot.conversaId,
@@ -274,6 +276,20 @@ describe("ADA-319: políticas de segurança do workspace nos casos de uso", () =
         harness: "claude-cli",
       });
       await deps.repos.turnos.reivindicar({ machineId: "m1", agora: AGORA });
+
+      const planoNovoTurno2 = { ...planoNovo, turnoId: turno2!.id };
+      const usarPlanoNovo = await chamarFerramentaFase1(deps, {
+        turnoId: turno2!.id,
+        agenteId: bot.agenteId,
+        nome: "apps_usar",
+        argumentos: { ferramenta: "gmail__listar_emails", argumentos: {} },
+        plano: planoNovoTurno2,
+      });
+      expect(usarPlanoNovo.data).toMatchObject({ ok: true, isError: true });
+      if ("ok" in usarPlanoNovo.data && usarPlanoNovo.data.ok) {
+        expect(usarPlanoNovo.data.conteudo).toContain("app_bloqueado_workspace");
+      }
+
       const planoAntigoTurno2 = { ...planoAntigo, turnoId: turno2!.id };
       const fDireta = await chamarFerramentaFase1(deps, {
         turnoId: turno2!.id,
@@ -282,7 +298,34 @@ describe("ADA-319: políticas de segurança do workspace nos casos de uso", () =
         argumentos: {},
         plano: planoAntigoTurno2,
       });
-      expect(fDireta.data).toMatchObject({ ok: false, negacao: { motivo: "fora_do_catalogo", classe: "ferramenta_negada", terminal: true } });
+      expect(fDireta.data).toMatchObject({ ok: false, negacao: { motivo: "app_bloqueado_workspace", classe: "ferramenta_negada", terminal: true } });
+
+      // Turno 3 ativo: chamada direta com planoNovo (já filtrado) também devolve app_bloqueado_workspace.
+      const turno3 = await deps.repos.turnos.enfileirar({
+        executor: "catcher",
+        conversaId: bot.conversaId,
+        agenteId: bot.agenteId,
+        origem: "conversa",
+        prazoEm: AGORA + 60_000,
+        profundidade: 0,
+        entradaTexto: "tente de novo 2",
+        entradaConfianca: "confiavel",
+        modelo: "auto",
+        harness: "claude-cli",
+      });
+      await deps.repos.turnos.reivindicar({ machineId: "m1", agora: AGORA });
+
+      const planoNovoTurno3 = { ...planoNovo, turnoId: turno3!.id };
+      const fDiretaFiltrado = await chamarFerramentaFase1(deps, {
+        turnoId: turno3!.id,
+        agenteId: bot.agenteId,
+        nome: "gmail__listar_emails",
+        argumentos: {},
+        plano: planoNovoTurno3,
+      });
+      expect(fDiretaFiltrado.data).toMatchObject({ ok: false, negacao: { motivo: "app_bloqueado_workspace", classe: "ferramenta_negada", terminal: true } });
+      if (!("ok" in fDiretaFiltrado.data) || fDiretaFiltrado.data.ok) throw new Error("esperava negação");
+      expect(descreverNegacao(fDiretaFiltrado.data.negacao, AGORA)).toContain("app bloqueado pelo admin deste workspace");
     });
 
     it("bloqueia instalar pacote de terceiro (ADA-351) fora da allowlist e libera quando o slug autor/app está permitido", async () => {

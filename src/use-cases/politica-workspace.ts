@@ -19,7 +19,7 @@ export async function exigirCriacaoOuCompartilhamentoBot(deps: Pick<Deps, "repos
 export async function exigirAppPermitido(deps: Pick<Deps, "repos">, slug: string): Promise<void> {
   const seg = await deps.repos.segurancaWorkspace.buscar();
   if (!appPermitidoNoWorkspace(slug, seg)) {
-    throw new ErroDeDominio("nao_permitido", { cause: "app_nao_permitido_no_workspace" });
+    throw new ErroDeDominio("nao_permitido", { cause: "app_bloqueado_workspace" });
   }
 }
 

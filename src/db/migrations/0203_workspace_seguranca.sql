@@ -4,6 +4,8 @@
 
 SET LOCAL lock_timeout = '5s';
 
+ALTER TYPE motivo_negacao ADD VALUE IF NOT EXISTS 'app_bloqueado_workspace';
+
 -- Políticas por workspace na tabela tenants (defaults preservam comportamento atual de todos os espaços).
 ALTER TABLE tenants
   ADD COLUMN seg_criacao_bots text NOT NULL DEFAULT 'todos',
@@ -61,7 +63,12 @@ CREATE TABLE workspace_pedidos_link (
   criado_em timestamptz NOT NULL DEFAULT clock_timestamp(),
   resolvido_em timestamptz,
   resolvido_por uuid,
-  CONSTRAINT workspace_pedidos_link_estado CHECK (estado IN ('pendente', 'aprovado', 'recusado')),
+  motivo_encerramento text,
+  CONSTRAINT workspace_pedidos_link_estado CHECK (estado IN ('pendente', 'aprovado', 'recusado', 'encerrado')),
+  CONSTRAINT workspace_pedidos_link_motivo CHECK (
+    (estado = 'encerrado') = (motivo_encerramento IS NOT NULL)
+    AND (motivo_encerramento IS NULL OR motivo_encerramento IN ('invalido', 'vencido', 'esgotado', 'dominio_recusado'))
+  ),
   CONSTRAINT workspace_pedidos_link_resolvido CHECK ((estado = 'pendente') = (resolvido_em IS NULL)),
   CONSTRAINT workspace_pedidos_link_email CHECK (
     email = lower(email) AND length(email) <= 254 AND email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'
@@ -91,7 +98,7 @@ ALTER TABLE eventos_workspace
     'criou', 'convidou', 'link_criado', 'link_desligado', 'convite_cancelado', 'convite_reenviado', 'entrou', 'recusou',
     'papel', 'posse', 'removeu', 'saiu', 'renomeou', 'endereco', 'dominio_ligado', 'dominio_desligado', 'excluiu',
     'seguranca_dominios', 'seguranca_link_aprovacao', 'seguranca_criacao_bots', 'seguranca_apps', 'seguranca_proativas',
-    'pedido_link_criado', 'pedido_link_aprovado', 'pedido_link_recusado'
+    'pedido_link_criado', 'pedido_link_aprovado', 'pedido_link_recusado', 'pedido_link_encerrado'
   ));
 
 -- --------------------------------------------------------------------------- funções SECURITY DEFINER (owner nod_dono)
@@ -368,6 +375,21 @@ BEGIN
     RETURN;
   END IF;
 
+  UPDATE public.workspace_pedidos_link pl
+     SET estado = 'encerrado',
+         motivo_encerramento = CASE
+           WHEN c.estado <> 'aberto' THEN 'invalido'
+           WHEN c.expira_em <= clock_timestamp() THEN 'vencido'
+           ELSE 'esgotado'
+         END,
+         resolvido_em = clock_timestamp()
+    FROM public.convites c
+   WHERE pl.convite_id = c.id
+     AND pl.tenant_id = v_c.tenant_id
+     AND pl.conta_id = p_conta
+     AND pl.estado = 'pendente'
+     AND (c.estado <> 'aberto' OR c.expira_em <= clock_timestamp() OR (c.tipo = 'link' AND c.usos >= c.limite));
+
   SELECT pl.id INTO v_pedido
     FROM public.workspace_pedidos_link pl
    WHERE pl.tenant_id = v_c.tenant_id AND pl.conta_id = p_conta AND pl.estado = 'pendente'
@@ -393,7 +415,7 @@ GRANT EXECUTE ON FUNCTION nod_pedir_entrada_link(bytea, uuid, text, text) TO nod
 -- Aprova ou recusa pedido pendente de entrada por link (apenas dono e admin).
 -- Quando aprovado: confere domínio permitido, validade/limite do link, liga a conta ao workspace e audita.
 CREATE FUNCTION nod_decidir_pedido_link(p_tenant uuid, p_ator uuid, p_pedido uuid, p_aprovar boolean)
-RETURNS TABLE (o_status text, o_pessoa_id uuid, o_conta_id uuid, o_email text, o_nome text)
+RETURNS TABLE (o_status text, o_pessoa_id uuid, o_conta_id uuid, o_email text, o_nome text, o_papel text)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
@@ -406,25 +428,27 @@ DECLARE
   v_dom text;
   v_pessoa uuid;
   v_novo boolean;
+  v_motivo text;
+  v_papel_membro text;
 BEGIN
   PERFORM 1 FROM public.tenants WHERE id = p_tenant AND excluido_em IS NULL AND NOT pessoal FOR UPDATE;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT 'nao_encontrado'::text, NULL::uuid, NULL::uuid, NULL::text, NULL::text;
+    RETURN QUERY SELECT 'nao_encontrado'::text, NULL::uuid, NULL::uuid, NULL::text, NULL::text, NULL::text;
     RETURN;
   END IF;
   SELECT papel INTO v_papel FROM public.membros WHERE tenant_id = p_tenant AND pessoa_id = p_ator;
   IF v_papel IS NULL OR v_papel NOT IN ('dono', 'admin') THEN
-    RETURN QUERY SELECT 'nao_permitido'::text, NULL::uuid, NULL::uuid, NULL::text, NULL::text;
+    RETURN QUERY SELECT 'nao_permitido'::text, NULL::uuid, NULL::uuid, NULL::text, NULL::text, NULL::text;
     RETURN;
   END IF;
 
   SELECT * INTO v_ped FROM public.workspace_pedidos_link WHERE id = p_pedido AND tenant_id = p_tenant FOR UPDATE;
   IF NOT FOUND THEN
-    RETURN QUERY SELECT 'nao_encontrado'::text, NULL::uuid, NULL::uuid, NULL::text, NULL::text;
+    RETURN QUERY SELECT 'nao_encontrado'::text, NULL::uuid, NULL::uuid, NULL::text, NULL::text, NULL::text;
     RETURN;
   END IF;
   IF v_ped.estado <> 'pendente' THEN
-    RETURN QUERY SELECT 'ja_resolvido'::text, NULL::uuid, v_ped.conta_id, v_ped.email, v_ped.nome;
+    RETURN QUERY SELECT 'ja_resolvido'::text, NULL::uuid, v_ped.conta_id, v_ped.email, v_ped.nome, NULL::text;
     RETURN;
   END IF;
 
@@ -434,13 +458,13 @@ BEGIN
      WHERE id = v_ped.id;
     INSERT INTO public.eventos_workspace (tenant_id, tipo, ator_id, alvo_email, detalhe)
     VALUES (p_tenant, 'pedido_link_recusado', p_ator, v_ped.email, left(v_ped.nome, 240));
-    RETURN QUERY SELECT 'ok'::text, NULL::uuid, v_ped.conta_id, v_ped.email, v_ped.nome;
+    RETURN QUERY SELECT 'ok'::text, NULL::uuid, v_ped.conta_id, v_ped.email, v_ped.nome, NULL::text;
     RETURN;
   END IF;
 
   SELECT c.email INTO v_email_conta FROM public.contas c WHERE c.id = v_ped.conta_id;
   IF v_email_conta IS NULL THEN
-    RETURN QUERY SELECT 'invalido'::text, NULL::uuid, v_ped.conta_id, v_ped.email, v_ped.nome;
+    RETURN QUERY SELECT 'invalido'::text, NULL::uuid, v_ped.conta_id, v_ped.email, v_ped.nome, NULL::text;
     RETURN;
   END IF;
 
@@ -448,31 +472,38 @@ BEGIN
     FROM public.conta_pessoas cp
    WHERE cp.conta_id = v_ped.conta_id AND cp.tenant_id = p_tenant;
   IF FOUND THEN
+    SELECT m.papel INTO v_papel_membro FROM public.membros m WHERE m.tenant_id = p_tenant AND m.pessoa_id = v_pessoa;
     UPDATE public.workspace_pedidos_link
        SET estado = 'aprovado', resolvido_em = clock_timestamp(), resolvido_por = p_ator
      WHERE id = v_ped.id;
-    RETURN QUERY SELECT 'ja_membro'::text, v_pessoa, v_ped.conta_id, v_email_conta, v_ped.nome;
+    RETURN QUERY SELECT 'ja_membro'::text, v_pessoa, v_ped.conta_id, v_email_conta, v_ped.nome, v_papel_membro;
     RETURN;
   END IF;
 
   SELECT * INTO v_c FROM public.convites WHERE id = v_ped.convite_id AND tenant_id = p_tenant FOR UPDATE;
   IF NOT FOUND OR v_c.estado <> 'aberto' THEN
-    RETURN QUERY SELECT 'invalido'::text, NULL::uuid, v_ped.conta_id, v_email_conta, v_ped.nome;
-    RETURN;
-  END IF;
-  IF v_c.expira_em <= clock_timestamp() THEN
-    RETURN QUERY SELECT 'vencido'::text, NULL::uuid, v_ped.conta_id, v_email_conta, v_ped.nome;
-    RETURN;
-  END IF;
-  IF v_c.tipo = 'link' AND v_c.usos >= v_c.limite THEN
-    RETURN QUERY SELECT 'esgotado'::text, NULL::uuid, v_ped.conta_id, v_email_conta, v_ped.nome;
-    RETURN;
+    v_motivo := 'invalido';
+  ELSIF v_c.expira_em <= clock_timestamp() THEN
+    v_motivo := 'vencido';
+  ELSIF v_c.tipo = 'link' AND v_c.usos >= v_c.limite THEN
+    v_motivo := 'esgotado';
   END IF;
 
-  v_dom := lower(split_part(v_email_conta, '@', 2));
-  IF EXISTS (SELECT 1 FROM public.workspace_dominios_permitidos d WHERE d.tenant_id = p_tenant)
-     AND NOT EXISTS (SELECT 1 FROM public.workspace_dominios_permitidos d WHERE d.tenant_id = p_tenant AND d.dominio = v_dom) THEN
-    RETURN QUERY SELECT 'dominio_recusado'::text, NULL::uuid, v_ped.conta_id, v_email_conta, v_ped.nome;
+  IF v_motivo IS NULL THEN
+    v_dom := lower(split_part(v_email_conta, '@', 2));
+    IF EXISTS (SELECT 1 FROM public.workspace_dominios_permitidos d WHERE d.tenant_id = p_tenant)
+       AND NOT EXISTS (SELECT 1 FROM public.workspace_dominios_permitidos d WHERE d.tenant_id = p_tenant AND d.dominio = v_dom) THEN
+      v_motivo := 'dominio_recusado';
+    END IF;
+  END IF;
+
+  IF v_motivo IS NOT NULL THEN
+    UPDATE public.workspace_pedidos_link
+       SET estado = 'encerrado', motivo_encerramento = v_motivo, resolvido_em = clock_timestamp(), resolvido_por = p_ator
+     WHERE id = v_ped.id;
+    INSERT INTO public.eventos_workspace (tenant_id, tipo, ator_id, alvo_email, detalhe)
+    VALUES (p_tenant, 'pedido_link_encerrado', p_ator, v_email_conta, left(v_ped.nome || ' (' || v_motivo || ')', 240));
+    RETURN QUERY SELECT v_motivo, NULL::uuid, v_ped.conta_id, v_email_conta, v_ped.nome, NULL::text;
     RETURN;
   END IF;
 
@@ -489,30 +520,37 @@ BEGIN
   INSERT INTO public.eventos_workspace (tenant_id, tipo, ator_id, alvo_id, papel)
   VALUES (p_tenant, 'entrou', v_pessoa, v_c.criado_por, v_c.papel);
 
-  RETURN QUERY SELECT 'ok'::text, v_pessoa, v_ped.conta_id, v_email_conta, v_ped.nome;
+  RETURN QUERY SELECT 'ok'::text, v_pessoa, v_ped.conta_id, v_email_conta, v_ped.nome, v_c.papel;
 END
 $$;
 REVOKE ALL ON FUNCTION nod_decidir_pedido_link(uuid, uuid, uuid, boolean) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION nod_decidir_pedido_link(uuid, uuid, uuid, boolean) TO nod_app;
 
 -- ROLLBACK:
-DROP FUNCTION IF EXISTS nod_decidir_pedido_link(uuid, uuid, uuid, boolean);
-DROP FUNCTION IF EXISTS nod_pedir_entrada_link(bytea, uuid, text, text);
-DROP FUNCTION IF EXISTS nod_definir_seguranca_workspace(uuid, uuid, text, boolean, boolean, boolean, text[]);
-DROP FUNCTION IF EXISTS nod_definir_dominios_workspace(uuid, uuid, text[]);
-DROP FUNCTION IF EXISTS nod_seguranca_workspace(uuid);
-DROP TABLE IF EXISTS workspace_pedidos_link;
-DROP TABLE IF EXISTS workspace_apps_permitidos;
-DROP TABLE IF EXISTS workspace_dominios_permitidos;
-ALTER TABLE eventos_workspace DROP CONSTRAINT IF EXISTS eventos_workspace_tipo;
-ALTER TABLE eventos_workspace ADD CONSTRAINT eventos_workspace_tipo CHECK (tipo IN (
-  'criou', 'convidou', 'link_criado', 'link_desligado', 'convite_cancelado', 'convite_reenviado', 'entrou', 'recusou',
-  'papel', 'posse', 'removeu', 'saiu', 'renomeou', 'endereco', 'dominio_ligado', 'dominio_desligado', 'excluiu'
-));
-ALTER TABLE eventos_workspace DROP CONSTRAINT IF EXISTS eventos_workspace_detalhe;
-ALTER TABLE eventos_workspace DROP COLUMN IF EXISTS detalhe;
-ALTER TABLE tenants DROP CONSTRAINT IF EXISTS tenants_seg_criacao_bots;
-ALTER TABLE tenants DROP COLUMN IF EXISTS seg_apps_restrito;
-ALTER TABLE tenants DROP COLUMN IF EXISTS seg_proativas;
-ALTER TABLE tenants DROP COLUMN IF EXISTS seg_link_aprovacao;
-ALTER TABLE tenants DROP COLUMN IF EXISTS seg_criacao_bots;
+-- DROP FUNCTION IF EXISTS nod_decidir_pedido_link(uuid, uuid, uuid, boolean);
+-- DROP FUNCTION IF EXISTS nod_pedir_entrada_link(bytea, uuid, text, text);
+-- DROP FUNCTION IF EXISTS nod_definir_seguranca_workspace(uuid, uuid, text, boolean, boolean, boolean, text[]);
+-- DROP FUNCTION IF EXISTS nod_definir_dominios_workspace(uuid, uuid, text[]);
+-- DROP FUNCTION IF EXISTS nod_seguranca_workspace(uuid);
+-- DROP TABLE IF EXISTS workspace_pedidos_link;
+-- DROP TABLE IF EXISTS workspace_apps_permitidos;
+-- DROP TABLE IF EXISTS workspace_dominios_permitidos;
+-- ALTER TABLE eventos_workspace DROP CONSTRAINT IF EXISTS eventos_workspace_tipo;
+-- ALTER TABLE eventos_workspace ADD CONSTRAINT eventos_workspace_tipo CHECK (tipo IN (
+--   'criou', 'convidou', 'link_criado', 'link_desligado', 'convite_cancelado', 'convite_reenviado', 'entrou', 'recusou',
+--   'papel', 'posse', 'removeu', 'saiu', 'renomeou', 'endereco', 'dominio_ligado', 'dominio_desligado', 'excluiu'
+-- ));
+-- ALTER TABLE eventos_workspace DROP CONSTRAINT IF EXISTS eventos_workspace_detalhe;
+-- ALTER TABLE eventos_workspace DROP COLUMN IF EXISTS detalhe;
+-- ALTER TABLE tenants DROP CONSTRAINT IF EXISTS tenants_seg_criacao_bots;
+-- ALTER TABLE tenants DROP COLUMN IF EXISTS seg_apps_restrito;
+-- ALTER TABLE tenants DROP COLUMN IF EXISTS seg_proativas;
+-- ALTER TABLE tenants DROP COLUMN IF EXISTS seg_link_aprovacao;
+-- ALTER TABLE tenants DROP COLUMN IF EXISTS seg_criacao_bots;
+-- ALTER TYPE motivo_negacao RENAME TO motivo_negacao_0203;
+-- CREATE TYPE motivo_negacao AS ENUM (
+--   'capacidade_desligada', 'teto_canal', 'alcance_insuficiente', 'fora_do_catalogo', 'plano_ausente',
+--   'plano_expirado', 'catalogo_vazio', 'conector_indisponivel', 'parada_ativa', 'args_invalidos',
+--   'falha_tecnica', 'timeout_transporte'
+-- );
+-- DROP TYPE motivo_negacao_0203;

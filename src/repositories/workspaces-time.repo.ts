@@ -376,10 +376,11 @@ export async function decidirPedidoLink(
   ator: Escopo,
   pedidoId: string,
   aprovar: boolean,
-): Promise<{ status: Codigo; pessoaId: string | null; contaId: string | null; email: string | null; nome: string | null }> {
-  const l = um(await conn<{ o_status: string; o_pessoa_id: string | null; o_conta_id: string | null; o_email: string | null; o_nome: string | null }[]>`
+): Promise<{ status: Codigo; pessoaId: string | null; contaId: string | null; email: string | null; nome: string | null; papel: PapelDeConvite | null }> {
+  const l = um(await conn<{ o_status: string; o_pessoa_id: string | null; o_conta_id: string | null; o_email: string | null; o_nome: string | null; o_papel: string | null }[]>`
     select * from nod_decidir_pedido_link(${ator.tenantId}, ${ator.pessoaId}, ${pedidoId}, ${aprovar})`);
-  return { status: l.o_status, pessoaId: l.o_pessoa_id, contaId: l.o_conta_id, email: l.o_email, nome: l.o_nome };
+  const papel: PapelDeConvite | null = l.o_papel === "admin" ? "admin" : l.o_papel === "membro" ? "membro" : null;
+  return { status: l.o_status, pessoaId: l.o_pessoa_id, contaId: l.o_conta_id, email: l.o_email, nome: l.o_nome, papel };
 }
 
 // ------------------------------------------------------------------------------------------- histórico

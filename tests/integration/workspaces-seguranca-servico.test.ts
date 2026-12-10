@@ -291,6 +291,52 @@ describeIntegracao("ADA-319: segurança do workspace, enforcement no servidor e 
         expect(frases.some((f) => f.includes("restringiu apps permitidos"))).toBe(true);
         expect(frases.some((f) => f.includes("mensagens proativas dos bots"))).toBe(true);
         expect(frases.some((f) => f.includes("aprovou entrada pelo link"))).toBe(true);
+
+        // 7) Revisão PR #1: link trocado encerra pedido antigo (com commit antes do 409), libera novo pedido e boas-vindas usa o papel do link ("admin").
+        const candLinkNovo = await pessoaComConta(m, "linknovoadmin");
+        const rLinkB = await srv.chamar(sDono, "POST", "workspace/link", { dias: 7, limite: 5, papel: "admin" });
+        expect(rLinkB.status).toBe(200);
+        const tokenB = new URL(((await rLinkB.json()) as { url: string }).url).pathname.split("/").pop()!;
+
+        const rPedB = await fetch(`${srv.url}/api/conta/convite/aceitar`, {
+          method: "POST",
+          headers: { cookie: sessaoHttp(candLinkNovo).cookie, "content-type": "application/json" },
+          body: JSON.stringify({ token: tokenB }),
+        });
+        expect(rPedB.status).toBe(202);
+        const pedB = (await rPedB.json()) as { pedidoId: string };
+
+        // Admin troca o link por C antes de aprovar o pedido B.
+        const rLinkC = await srv.chamar(sDono, "POST", "workspace/link", { dias: 7, limite: 5, papel: "admin" });
+        expect(rLinkC.status).toBe(200);
+        const tokenC = new URL(((await rLinkC.json()) as { url: string }).url).pathname.split("/").pop()!;
+
+        // Tentar aprovar pedB falha (409), MAS comita o encerramento de pedB e o evento no Histórico.
+        const rAprovaAntigo = await srv.chamar(sDono, "POST", `workspace/link/pedidos/${pedB.pedidoId}/aprovar`, {});
+        expect(rAprovaAntigo.status).toBe(409);
+
+        const pedDepois = await (await srv.chamar(sDono, "GET", "workspace/link/pedidos")).json() as { pedidos: { id: string }[] };
+        expect(pedDepois.pedidos.some((p) => p.id === pedB.pedidoId)).toBe(false);
+
+        const rHistEncerrado = await (await srv.chamar(sDono, "GET", "workspace/historico")).json() as { eventos: { frase: string }[] };
+        expect(rHistEncerrado.eventos.some((e) => e.frase.includes("Pedido de entrada pelo link encerrado"))).toBe(true);
+
+        // Mesma pessoa consegue pedir de novo pelo link C (papel admin) e recebe boas-vindas como admin.
+        const avisosAntesAdmin = m.avisos.length;
+        const rPedC = await fetch(`${srv.url}/api/conta/convite/aceitar`, {
+          method: "POST",
+          headers: { cookie: sessaoHttp(candLinkNovo).cookie, "content-type": "application/json" },
+          body: JSON.stringify({ token: tokenC }),
+        });
+        expect(rPedC.status).toBe(202);
+        const pedC = (await rPedC.json()) as { pedidoId: string };
+
+        const rAprovaAdmin = await srv.chamar(sDono, "POST", `workspace/link/pedidos/${pedC.pedidoId}/aprovar`, {});
+        expect(rAprovaAdmin.status).toBe(200);
+        const novosAvisosAdmin = m.avisos.slice(avisosAntesAdmin);
+        const boasVindasAdmin = novosAvisosAdmin.find((a) => a.payload?.kind === "workspace" && a.payload.tipo === "entrou");
+        expect(boasVindasAdmin?.texto).toContain("como admin");
+        expect(boasVindasAdmin?.texto).not.toContain("como membro");
       } finally {
         await srv.close();
       }
