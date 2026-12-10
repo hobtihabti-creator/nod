@@ -1,11 +1,11 @@
 # Estado dos épicos
 
-Atualizado em 2026-12-09 · `marlonwlv/nod:main` em `c091ea5`.
+Atualizado em 2026-12-10 · `marlonwlv/nod:main` em `c091ea5`.
 Cada lado atualiza só as linhas do próprio épico. A revisão detalhada está em `revisoes/`.
 
 | Épico | Branch | Head | Dono | Fase | Próximo passo |
 |---|---|---|---|---|---|
-| ADA-319 · Controles do admin | `frente/ada-319-controles-admin` | `a261468` | Belucci | Revisão DS atendida, 9 prints no PR #1 | Conferir revisão do Pablo sobre `a261468`, mandar os prints da Segurança ao Marlon, rodar CI Linux (Node 24.19.0) e gravar vídeo ≤ 2 min |
+| ADA-319 · Controles do admin | `frente/ada-319-controles-admin` | `163daec` | Belucci | Os 3 pontos finais da revisão do PR #1 corrigidos e validados no Node 24.19.0 + Postgres | Conferir `163daec` no PR #1, rodar CI Linux (`npm run check` completo), mandar prints da Segurança ao Marlon e gravar vídeo ≤ 2 min |
 | ADA-326 · Galeria de bots, times e skills | `frente/ada-326-galeria-de-bots` | `2e6d6fe` | Pablo | Spec alinhada ao Notion; revisão de cruzamento comentada no PR #2 | Ajustar nomes citados no cruzamento (`exigirAppPermitido`), mandar ao Marlon o rascunho da galeria/revisão e perguntas 12–18; codar depois do ADA-319 na `main` |
 | ADA-327 · Bot em reuniões | `frente/ada-327-bot-em-reunioes` | `149ac96` | Pablo | Spec alinhada ao Notion; revisão de cruzamento comentada no PR #3 | Mandar ao Marlon a proposta do Recall.ai, os prints do cartão/aviso e perguntas 19–29 |
 | ADA-318 · Bot do time no Slack | nenhuma | — | ninguém | Parado | Esperar o Marlon dizer o que ainda está aberto (`revisoes/ada-318.md`) |
