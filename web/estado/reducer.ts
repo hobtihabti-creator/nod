@@ -184,8 +184,8 @@ export type ConectarMaquina = {
 
 /** NOD-367 (protótipo v2): as seções das Configurações, nesta ordem na lateral. NOD-85: Rotinas entre Agentes e Feedback. */
 /** ADR-188: "sobre" (Sobre o nod): a versão do app e a atualização, antes de Feedback. */
-/** ADA-252: `workspace` e `pessoas` só existem com a flag dos workspaces ligada, num workspace que não é o Pessoal. */
-export type SecaoEspaco = "conta" | "geral" | "conexao" | "maquinas" | "computador" | "agentes" | "aprovacoes" | "cofre" | "rotinas" | "sobre" | "feedback" | "workspace" | "pessoas";
+/** ADA-252 / ADA-319: `workspace`, `pessoas` e `seguranca` só existem com a flag dos workspaces ligada, num workspace que não é o Pessoal. */
+export type SecaoEspaco = "conta" | "geral" | "conexao" | "maquinas" | "computador" | "agentes" | "aprovacoes" | "cofre" | "rotinas" | "sobre" | "feedback" | "workspace" | "pessoas" | "seguranca";
 /**
  * O que um ponto de entrada pode pedir: as 6 seções, as de antes da NOD-367 (avisos, preferências, este Mac,
  * computadores, computador do bot, relatos), que caem na seção que as absorveu, e "ajuda" (Geral, no bloco Ajuda).
@@ -1795,6 +1795,8 @@ export function reduzir(estado: Estado, acao: Acao): Estado {
         ...(acao.secao === "feedback" && !acao.lista && secaoAberta(estado) !== "feedback" ? { relatos: null, relatosErro: false } : {}),
         // NOD-85: entrar em Rotinas abre a agenda em hoje, no agora (o link do chat abre num dia com `agenda-abrir` depois).
         ...(acao.secao === "rotinas" && !acao.lista && secaoAberta(estado) !== "rotinas" ? { agenda: reduzirAgenda(estado.agenda, { tipo: "agenda-abrir", hoje: diaDe(estado.agora) }) } : {}),
+        // XUM-78 (Paper D3): a linha "Fila agrupada por provedor · Desfazer" fica até sair da página.
+        ...(estado.contasUi.agrupada && acao.secao !== secaoAberta(estado) ? { contasUi: { ...estado.contasUi, agrupada: null } } : {}),
       };
     case "config-ui":
       return { ...estado, configUi: { ...estado.configUi, ...acao.mudanca } };

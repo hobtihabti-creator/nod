@@ -41,7 +41,7 @@ export type KindMensagem =
 /** Payload tipado por kind: estado de controle nunca se lê do texto (Regra 9, GRUPO.passe-tipado). */
 export type PayloadMensagem =
   /** ADA-252 (ADR-201): o aviso do workspace no chat; `convite` traz Entrar/Recusar, os outros são uma linha só. */
-  | { kind: "workspace"; tipo: "convite" | "entrou" | "papel" | "posse" | "saiu" | "excluido"; workspace: string; tenantId: string; conviteId?: string; papel?: "admin" | "membro"; expiraEm?: number }
+  | { kind: "workspace"; tipo: "convite" | "entrou" | "papel" | "posse" | "saiu" | "excluido" | "pedido_link"; workspace: string; tenantId: string; conviteId?: string; pedidoId?: string; papel?: "admin" | "membro"; expiraEm?: number }
   /** ADR-186 (definido em 2026-11-16): a fala do bot que a mensagem nova da pessoa interrompeu no meio (`parcial` = true). */
   | { kind: "fala_interrompida"; por: "mensagem_nova"; /** O bot retomou depois de responder (pergunta à parte, acréscimo): só pausada. */ retomou?: true }
   | { kind: "boas_vindas"; pergunta?: string; opcoes?: { rotulo: string; texto: string }[] } // botão +, tela 5; as gravadas antes não têm pergunta/opções
@@ -108,6 +108,7 @@ export type PayloadMensagem =
    * definido em 2026-10-12 (ADR-101 item 6): a conta em uso bateu no limite, "Trocar sozinho" estava ligado e o turno foi
    * refeito na conta `para`. Só posições; `foraDaTroca` são as contas livres que a troca pulou (NOD-308: sempre vazia; fica por compat).
    */
+  | { kind: "aviso_da_cota"; tipo: "desta_vez" | "automatico"; de: IdHarness | null; para: IdHarness | null; voltaEm: EpochMs | null } // XUM-79 (6b, 7): a linha ↻ da saída do aviso da cota
   | { kind: "conta_trocada"; harness: IdHarness; de: number; para: number; voltaEm: EpochMs | null; foraDaTroca: number[] }
   | { kind: "parada"; interrompidas: number; nadaRodando: boolean }
   /**

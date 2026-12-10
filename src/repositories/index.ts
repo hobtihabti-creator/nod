@@ -34,6 +34,7 @@ import { acessosRepo } from "./acessos.repo.ts";
 import { ajustesAprovacaoRepo } from "./ajustes-aprovacao.repo.ts";
 import { memoriaDeTimeRepo, passkeysRepo, vezNaSalaRepo, vmsDoNodRepo } from "./vm-sala-memoria-passkey.repo.ts";
 import { quadroComentariosRepo } from "./quadro-comentarios.repo.ts";
+import { quadroDespertadoresRepo } from "./quadro-despertadores.repo.ts";
 import { quadroImportacoesRepo } from "./quadro-importacoes.repo.ts";
 import { quadroExecucoesRepo } from "./quadro-execucoes.repo.ts";
 import { mensagensRepo } from "./mensagens.repo.ts";
@@ -83,6 +84,7 @@ import { navegadorPreferenciasRepo, navegadorTarefasRepo } from "./navegador.rep
 import { seuComputadorAppsRepo } from "./seu-computador.repo.ts";
 import { cofreLoginsRepo } from "./cofre-logins.repo.ts";
 import { cofreRepo } from "./cofre.repo.ts";
+import { segurancaWorkspaceRepo } from "./seguranca-workspace.repo.ts";
 
 /** Os 24 repositórios sobre a MESMA conexão/transação e o MESMO escopo (Práticas §1). */
 export function criarRepos(conn: Conn, escopo: Escopo): Repos {
@@ -106,6 +108,7 @@ export function criarRepos(conn: Conn, escopo: Escopo): Repos {
     appsDoBot: appsDoBotRepo(conn, escopo),
     canvas: canvasRepo(conn, escopo),
     quadroComentarios: quadroComentariosRepo(conn, escopo),
+    quadroDespertadores: quadroDespertadoresRepo(conn, escopo),
     quadroImportacoes: quadroImportacoesRepo(conn, escopo),
     quadroExecucoes: quadroExecucoesRepo(conn, escopo),
     conversas: conversasRepo(conn, escopo),
@@ -175,6 +178,7 @@ export function criarRepos(conn: Conn, escopo: Escopo): Repos {
     onboarding: onboardingRepo(conn, escopo),
     perfil: perfilRepo(conn, escopo),
     nativasIdempotencia: nativasIdempotenciaRepo(conn, escopo),
+    segurancaWorkspace: segurancaWorkspaceRepo(conn, escopo),
   };
 }
 
