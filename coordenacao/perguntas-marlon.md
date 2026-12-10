@@ -11,8 +11,8 @@ spec do épico.
 
 ## ADA-319 · Controles do admin
 
-3. Aprova a seção Ajustes › Segurança? (prints em claro, escuro e 390 px; inclui os chips de domínio e de app, que são
-   componentes novos)
+3. Aprova a seção Ajustes › Segurança? (prints reais em claro, escuro e 390 px no PR #1; 100% em componentes existentes
+   do DS, sem chips novos)
 4. Domínios: vale mais de um por workspace? A lista barra também o convite por e-mail que o próprio admin manda para
    fora dela? Provedores públicos (`gmail.com`) ficam sempre recusados?
 5. Subdomínio (`time.empresa.com.br`) conta como `empresa.com.br`?
