@@ -4,6 +4,7 @@ import { criarSugestoesDaNovaConversa } from "./lib/sugestao-nova-conversa.ts";
 import { htmlPainelSeuComputador } from "./lib/seu-computador-painel.ts";
 import type { RespostaVistaSeuComputador } from "../src/contracts/seu-computador.ts";
 import type { PermissoesDoMac } from "./telas/ajustes-seu-computador.ts";
+import { entregarCodigo, perguntarExtensao, TELA_SEU_CHROME_INICIAL, type TelaSeuChrome } from "./lib/seu-chrome.ts";
 import { comFraseDoTeto, FRASE_TETO_ROTINAS, FRASE_TETO_TOKENS_MCP } from "./lib/frase-do-teto.ts";
 import { criarFilaOffline, falhouPorRede, MOTIVO_OFFLINE } from "./lib/fila-offline.ts";
 import { abrirDialogoDeHandoff } from "./telas/dialogo-handoff.ts";
@@ -25,7 +26,7 @@ import { perfilMudou } from "./lib/perfil-mudou.ts";
 import "./lib/mascote-elemento.ts";
 import { ligarModoDeFoco } from "./lib/modo-de-foco.ts";
 import { alternarExplicacao, detailsParaFecharComEsc } from "./lib/recomeco.ts";
-import { abrirPreviaArquivo } from "./telas/previa-arquivo.ts";
+import { abrirPreviaArquivo, aoFalharImportDaPrevia, cardDaPreviaDepoisDaRecarga } from "./telas/previa-arquivo.ts";
 import { abrirComputador, aplicarModoDevNoComputador } from "./telas/computador.ts";
 import { abrirTelaCheia } from "./telas/tela-cheia.ts";
 import { preencherMiniaturasAjuda } from "./lib/miniatura-ajuda.ts";
@@ -488,9 +489,9 @@ function extrasDoDs(): { balaoCor: boolean; sons: ReturnType<typeof lerSons>; bu
 }
 /** O que as Configurações ganharam na frente nova: o visual (ADR-167), Aprovações (ADR-166) e o Mac (ADR-173). Num só
  * extra para o render() de Seu espaço caber na guarda da NOD-370. */
-function extrasDasConfiguracoes(): ReturnType<typeof extrasDoDs> & { aprovacoes: () => string; cofre: () => string; mac: AjustesMac | null; permissoesSeuComputador: PermissoesDoMac | null; sobre: () => string; workspaceTime: { workspace: () => string; pessoas: () => string; seguranca: () => string } | null } {
+function extrasDasConfiguracoes(): ReturnType<typeof extrasDoDs> & { aprovacoes: () => string; cofre: () => string; mac: AjustesMac | null; permissoesSeuComputador: PermissoesDoMac | null; seuChrome: TelaSeuChrome; sobre: () => string; workspaceTime: { workspace: () => string; pessoas: () => string; seguranca: () => string } | null } {
   return {
-    ...extrasDoDs(), aprovacoes: htmlAprovacoes, cofre: () => renderCofre(telaCofre.estado(), estado.agora || Date.now(), fusoLocal(), botsDoCofre()), mac: ajustesMac, permissoesSeuComputador, sobre: () => renderSobre(atualizacaoNaWeb.tela(), atualizacaoNaWeb.temPonte(), Date.now()),
+    ...extrasDoDs(), seuChrome: telaSeuChrome, aprovacoes: htmlAprovacoes, cofre: () => renderCofre(telaCofre.estado(), estado.agora || Date.now(), fusoLocal(), botsDoCofre()), mac: ajustesMac, permissoesSeuComputador, sobre: () => renderSobre(atualizacaoNaWeb.tela(), atualizacaoNaWeb.temPonte(), Date.now()),
     // ADA-252 / ADA-319: Workspace, Pessoas e Segurança, só com a flag e fora do Pessoal.
     workspaceTime: temSecoesDoWorkspace() ? { workspace: () => renderWorkspace(telaPessoas.estado()), pessoas: () => renderPessoas(telaPessoas.estado(), Date.now()), seguranca: () => renderSeguranca(telaPessoas.estado(), estado.marketplace) } : null,
   };
@@ -578,11 +579,22 @@ const recargaPorVersaoNova = criarRecargaPorVersaoNova({
   recarregar: () => window.location.reload(),
   agora: () => Date.now(),
 });
-let marketplaceDepoisDaRecarga = lerDepoisDaRecarga(sessaoDaAba, Date.now());
+let depoisDaRecarga = lerDepoisDaRecarga(sessaoDaAba, Date.now());
+// XUM-86 (10/12/2026, visto na MIL-37): a prévia de PDF/CSV/markdown de uma tela de antes do deploy recarrega pelo mesmo caminho e reabre
+// sozinha; sem versão nova, o "Não dá para pré-visualizar" com Baixar, como antes.
+aoFalharImportDaPrevia((e, anexo) => {
+  const t = estado.tela;
+  return recargaPorVersaoNova(e, { tipo: "previa", anexo, ...(t.tipo === "conversa" ? { conversa: { conversaId: t.conversaId, agenteId: t.agenteId } } : {}) });
+});
 // XUM-9 (follow-up): a tela ao vivo (noVNC) que não baixou depois de um deploy recarrega pelo mesmo caminho; sem versão
 // nova, a tela cheia segue tentando e mostrando o plano B, como antes.
 aoFalharImportDoVivo((e) => { void recargaPorVersaoNova(e).catch(() => undefined); });
 /** A falha do `import()` de uma tela: recarrega se o servidor tem versão nova; senão, o erro de sempre. */
+/** NOD-327 / ADR-179 (item 4): a prévia de CSV/PDF pelo Dialog do Base UI; sem o módulo, a sobreposição nativa. */
+function abrirPrevia(el: HTMLElement): void {
+  if (moduloDosDialogos) moduloDosDialogos.abrirPreviaNoReact(document, el);
+  else abrirPreviaArquivo(el);
+}
 function falhaAoBaixarTela(e: unknown, depois?: DepoisDaRecarga): void {
   void recargaPorVersaoNova(e, depois).then((recarregou) => { if (!recarregou) mostrarErro(e); }, () => mostrarErro(e));
 }
@@ -1991,6 +2003,22 @@ const telaOnboarding = criarTelaOnboarding({
   // ADR-174: o onboarding em 10 passos cria o bot com cor e forma (o mesmo preparo do "Criar novo bot").
   criarBot: () => depsCriarBot(),
   email: () => quemEsta()?.email ?? null,
+  // ADR-208: a linha "Seu Chrome" do passo dos apps (só num Chrome, e com o recurso ligado no servidor).
+  seuChrome: {
+    ler: async () => {
+      if (!api) return null;
+      const dados = await api.seuChrome().catch(() => null);
+      if (!dados || dados.extensaoId === "") return null;
+      const r = await perguntarExtensao(dados.extensaoId);
+      if (r.extensao === "sem_chrome") return null;
+      return { loja: dados.loja, fase: r.esteConectado && dados.chromes.length > 0 ? "conectado" : r.extensao === "instalada" ? "conectar" : "instalar" };
+    },
+    conectar: async () => {
+      if (!api) return false;
+      const dados = await api.seuChrome();
+      return entregarCodigo(dados.extensaoId, (await api.parearSeuChrome()).codigo);
+    },
+  },
   dados: () => estado.onboarding,
   aberto: () => estado.onboardingAberto,
   hidratar: (o) => dispatch({ tipo: "hidratar-onboarding", onboarding: o }),
@@ -3222,6 +3250,7 @@ async function buscar(q: Invalidacao): Promise<Acao | null> {
   if (q === "chaves") return { tipo: "hidratar-chaves", chaves: (await api.chaves()).chaves };
   // ADR-197: servidor sem a rota (404, versão anterior) = sem aparelho e sem apps.
   if (q === "seu-computador") return { tipo: "hidratar-seu-computador", dados: await api.seuComputador().catch((e: unknown) => { if (e instanceof ErroApi && e.status === 404) return { aparelho: null, apps: [] }; throw e; }) };
+  if (q === "seu-chrome") return lerSeuChrome();
   if (q === "mcp-tokens") return { tipo: "hidratar-mcp-tokens", tokens: await api.mcpTokens() };
   // ADR-090: servidor sem a rota (404, versão anterior) fica sem máquinas; nenhum erro sobe.
   if (q === "maquinas") {
@@ -3515,6 +3544,7 @@ function relevante(q: Invalidacao): boolean {
   if (q === "conectores") return t.tipo === "conectores" || t.tipo === "conversa" || t.tipo === "sala" || modalDoMarketplace !== null;
   if (q === "chaves") return secao === "maquinas";
   if (q === "seu-computador") return secao === "maquinas";
+  if (q === "seu-chrome") return secao === "maquinas";
   if (q.startsWith("seu-computador:")) return (t.tipo === "conversa" && t.agenteId === q.slice(15)) || navegadorNaTela.lugarAtivo(q.slice(15)) !== null;
   if (q === "mcp-tokens") return secao === "geral";
   if (q === "maquinas") return secao === "maquinas" || secao === "agentes" || secao === "conexao" || t.tipo === "conversa" || t.tipo === "trabalho";
@@ -5157,9 +5187,20 @@ function render(): void {
   // muda de objeto quando algo que ele mostra mudou (web/react/marketplace/real.ts).
   apiDoMarketplace?.avisar();
   // XUM-9: a página recarregou porque o modal do Marketplace era de um deploy anterior; ele abre agora, na versão nova.
-  if (marketplaceDepoisDaRecarga && estado.sessao && estado.frota && !celular.ativo()) {
-    const { inicial, conversa } = marketplaceDepoisDaRecarga;
-    marketplaceDepoisDaRecarga = null;
+  // XUM-86: a página recarregou porque o pedaço da prévia era de um deploy anterior; a prévia abre agora, na versão nova.
+  if (depoisDaRecarga?.tipo === "previa" && estado.sessao && estado.frota) {
+    const { anexo, conversa } = depoisDaRecarga;
+    depoisDaRecarga = null;
+    queueMicrotask(() => {
+      // Volta à conversa de antes (a recarga abre outra), se o bot ainda está na frota; a prévia abre por cima.
+      const naFrota = conversa && estado.frota?.agentes.some((a) => a.id === conversa.agenteId && a.conversaId === conversa.conversaId);
+      if (naFrota && !(estado.tela.tipo === "conversa" && estado.tela.conversaId === conversa.conversaId)) navegar({ tipo: "conversa", ...conversa });
+      abrirPrevia(cardDaPreviaDepoisDaRecarga(document, anexo));
+    });
+  }
+  if (depoisDaRecarga?.tipo === "marketplace" && estado.sessao && estado.frota && !celular.ativo()) {
+    const { inicial, conversa } = depoisDaRecarga;
+    depoisDaRecarga = null;
     queueMicrotask(() => {
       // Volta à conversa de antes (a recarga abre outra), se o bot ainda está na frota.
       const naFrota = conversa && estado.frota?.agentes.some((a) => a.id === conversa.agenteId && a.conversaId === conversa.conversaId);
@@ -7543,6 +7584,37 @@ async function carregarPermissoesSeuComputador(): Promise<void> {
   permissoesSeuComputador = p;
   if (mudou) render();
 }
+/**
+ * ADR-208: a extensão do nod neste navegador e o código de pareamento em curso (Configurações › Computadores › Seu
+ * Chrome). Fora do reducer: é deste navegador, e não do servidor.
+ */
+let telaSeuChrome: TelaSeuChrome = TELA_SEU_CHROME_INICIAL;
+let relogioDoPareamento: ReturnType<typeof setTimeout> | null = null;
+function mudarTelaSeuChrome(m: Partial<TelaSeuChrome>): void {
+  telaSeuChrome = { ...telaSeuChrome, ...m };
+  render();
+}
+async function verificarExtensaoDoChrome(): Promise<void> {
+  const id = estado.seuChrome?.extensaoId;
+  if (!id) return;
+  const r = await perguntarExtensao(id);
+  if (r.extensao !== telaSeuChrome.extensao || r.esteConectado !== telaSeuChrome.esteConectado) mudarTelaSeuChrome(r);
+}
+/** O código vale dois minutos: some sozinho da tela, e some antes se o Chrome conectou. */
+function guardarPareamentoDoChrome(pareamento: TelaSeuChrome["pareamento"], entregue: boolean): void {
+  if (relogioDoPareamento) clearTimeout(relogioDoPareamento);
+  relogioDoPareamento = pareamento ? setTimeout(() => { relogioDoPareamento = null; if (telaSeuChrome.pareamento) mudarTelaSeuChrome({ pareamento: null, entregue: false }); }, Math.max(0, pareamento.expiraEm - Date.now())) : null;
+  mudarTelaSeuChrome({ pareamento, entregue, erro: null });
+}
+async function lerSeuChrome(): Promise<Acao> {
+  const antes = estado.seuChrome?.chromes.length ?? 0;
+  // Servidor sem a rota (404, versão anterior ou recurso desligado) = o bloco nem aparece.
+  const dados = await api!.seuChrome().catch((e: unknown) => { if (e instanceof ErroApi && e.status === 404) return null; throw e; });
+  if (!dados) return { tipo: "hidratar-seu-chrome", dados: { chromes: [], extensaoId: "", loja: "" } };
+  if (dados.chromes.length > antes && telaSeuChrome.pareamento) guardarPareamentoDoChrome(null, false);
+  queueMicrotask(() => { void verificarExtensaoDoChrome(); });
+  return { tipo: "hidratar-seu-chrome", dados };
+}
 /** ADR-173: os ajustes do Mac (Configurações › Máquinas); null fora do app do Mac. */
 let ajustesMac: AjustesMac | null = null;
 async function carregarAjustesMac(): Promise<void> {
@@ -9525,7 +9597,7 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
   // NOD-56: a captura da tela do bot ao fim do turno, ampliada sobre a conversa.
   // NOD-327: o card de CSV/PDF abre a prévia num modal claro sobre a conversa.
   // ADR-179 (item 4): pelo Dialog do Base UI; sem o módulo, a sobreposição nativa.
-  "previa-arquivo": (el) => { if (moduloDosDialogos) moduloDosDialogos.abrirPreviaNoReact(document, el); else abrirPreviaArquivo(el); },
+  "previa-arquivo": (el) => abrirPrevia(el),
   // NOD-96 (v2): Abrir leva à tela cheia em Assistindo (no pedido de ajuda, já no controle). Sem v2, o diálogo de antes.
   // ADA-13: o card do canvas no chat abre a página Canvas do bot, já nesse canvas.
   "abrir-canvas": (el) => {
@@ -10216,6 +10288,23 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
     const r = await api!.tirarDoSeuComputador({});
     dispatch({ tipo: "hidratar-seu-computador", dados: { aparelho: r.aparelho, apps: r.apps } });
   }),
+  // ADR-208: Configurações › Seu Chrome — conectar (o código que a extensão confirma), ligar/desligar e desconectar.
+  "chrome-conectar": () => agir(async () => {
+    const id = estado.seuChrome?.extensaoId ?? "";
+    const pareamento = await api!.parearSeuChrome();
+    const entregue = id !== "" && telaSeuChrome.extensao !== "sem_chrome" ? await entregarCodigo(id, pareamento.codigo) : false;
+    guardarPareamentoDoChrome(pareamento, entregue);
+    if (entregue && telaSeuChrome.extensao !== "instalada") mudarTelaSeuChrome({ extensao: "instalada" });
+  }),
+  // O link abre a loja numa aba; ao voltar a esta janela a tela pergunta de novo se a extensão chegou.
+  "chrome-instalar": () => { window.addEventListener("focus", () => { void verificarExtensaoDoChrome(); }, { once: true }); },
+  "chrome-usar": (el) => agir(async () => {
+    dispatch({ tipo: "hidratar-seu-chrome", dados: await api!.usarSeuChrome(el.dataset.chrome ?? "", el.dataset.usar === "1") });
+  }),
+  "chrome-desconectar": (el) => agir(async () => {
+    dispatch({ tipo: "hidratar-seu-chrome", dados: await api!.desconectarSeuChrome(el.dataset.chrome ?? "") });
+    void verificarExtensaoDoChrome();
+  }),
   // ADR-197: o cartão "A {bot} quer usar seu Mac" — Permitir desta vez, Sempre no {app} (o `sempre` da decisão) ou Agora não.
   "sc-decidir": (el) => agir(async () => {
     const id = el.dataset.decisao ?? "";
@@ -10436,6 +10525,17 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
     // Descartada, a fala sai também do journal de envio (e os reenvios dela param).
     journal?.esquecer(el.dataset.id ?? "");
     dispatch({ tipo: "fala-pendente-sai", conversaId: el.dataset.conversa ?? "", idEnvio: el.dataset.id ?? "" });
+  },
+  // ADR-205: o cartão "o balanço fechou". O × tira da tela; "Abrir a Autonomia" também, e leva à tela cheia do período.
+  "dispensar-balanco": (el) => agir(async () => void (await api!.dispensarBalanco(el.dataset.id ?? ""), dispatch({ tipo: "invalidar", quais: ["sua-vez"] }))),
+  "abrir-balanco": (el) => {
+    const bot = botGerido(el.dataset.agente ?? "");
+    if (!bot) { dispatch({ tipo: "erro", erro: { codigo: "quadro_sem_bot", mensagem: "Esse bot não está mais na sua frota." } }); return; }
+    const id = el.dataset.id ?? "", em = Number(el.dataset.em);
+    void api?.dispensarBalanco(id).then(() => dispatch({ tipo: "invalidar", quais: ["sua-vez"] }), () => undefined);
+    navegar({ tipo: "conversa", conversaId: bot.conversaId, agenteId: bot.id });
+    quadroNaTela.abrirPagina("tarefas");
+    quadroNaTela.abrirAutonomia(el.dataset.quadro ?? "", Number.isFinite(em) ? em : null);
   },
   "dispensar-incidente": (el) => agir(async () => void (await api!.dispensarIncidente(el.dataset.id ?? ""), dispatch({ tipo: "invalidar", quais: ["sua-vez"] }))),
   // definido em 2026-09-24 (ADR-044): o grupo (app · nível) do painel sai inteiro, com um registro só.

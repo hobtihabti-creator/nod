@@ -35,6 +35,7 @@ import { ajustesAprovacaoRepo } from "./ajustes-aprovacao.repo.ts";
 import { memoriaDeTimeRepo, passkeysRepo, vezNaSalaRepo, vmsDoNodRepo } from "./vm-sala-memoria-passkey.repo.ts";
 import { quadroComentariosRepo } from "./quadro-comentarios.repo.ts";
 import { quadroDespertadoresRepo } from "./quadro-despertadores.repo.ts";
+import { autonomiaRepo } from "./autonomia.repo.ts";
 import { quadroImportacoesRepo } from "./quadro-importacoes.repo.ts";
 import { quadroExecucoesRepo } from "./quadro-execucoes.repo.ts";
 import { mensagensRepo } from "./mensagens.repo.ts";
@@ -63,6 +64,7 @@ import { frentesRepo } from "./frentes.repo.ts";
 import { pedidosDeColegaRepo } from "./pedidos-de-colega.repo.ts";
 import { donosRepo } from "./donos.repo.ts";
 import { esperasRepo } from "./esperas.repo.ts";
+import { prsVigiadosRepo } from "./prs-vigiados.repo.ts";
 import { contasIaRepo } from "./contas-ia.repo.ts";
 import { esperasDaCotaRepo } from "./esperas-da-cota.repo.ts";
 import { trocasDeIaRepo } from "./trocas-de-ia.repo.ts";
@@ -82,6 +84,7 @@ import { nativasIdempotenciaRepo } from "./nativas-idempotencia.repo.ts";
 import { projetosRepo } from "./projetos.repo.ts";
 import { navegadorPreferenciasRepo, navegadorTarefasRepo } from "./navegador.repo.ts";
 import { seuComputadorAppsRepo } from "./seu-computador.repo.ts";
+import { seuChromeRepo } from "./seu-chrome.repo.ts";
 import { cofreLoginsRepo } from "./cofre-logins.repo.ts";
 import { cofreRepo } from "./cofre.repo.ts";
 import { segurancaWorkspaceRepo } from "./seguranca-workspace.repo.ts";
@@ -93,6 +96,7 @@ export function criarRepos(conn: Conn, escopo: Escopo): Repos {
     computadorTelas: computadorTelasRepo(conn, escopo),
     navegadorPreferencias: navegadorPreferenciasRepo(conn, escopo),
     seuComputadorApps: seuComputadorAppsRepo(conn, escopo),
+    seuChrome: seuChromeRepo(conn, escopo),
     navegadorTarefas: navegadorTarefasRepo(conn, escopo),
     cofreLogins: cofreLoginsRepo(conn, escopo),
     cofre: cofreRepo(conn, escopo),
@@ -109,6 +113,7 @@ export function criarRepos(conn: Conn, escopo: Escopo): Repos {
     canvas: canvasRepo(conn, escopo),
     quadroComentarios: quadroComentariosRepo(conn, escopo),
     quadroDespertadores: quadroDespertadoresRepo(conn, escopo),
+    autonomia: autonomiaRepo(conn, escopo),
     quadroImportacoes: quadroImportacoesRepo(conn, escopo),
     quadroExecucoes: quadroExecucoesRepo(conn, escopo),
     conversas: conversasRepo(conn, escopo),
@@ -128,6 +133,7 @@ export function criarRepos(conn: Conn, escopo: Escopo): Repos {
     pedidosDeColega: pedidosDeColegaRepo(conn, escopo),
     donos: donosRepo(conn, escopo),
     esperas: esperasRepo(conn, escopo),
+    prsVigiados: prsVigiadosRepo(conn, escopo),
     checkpoints: checkpointsRepo(conn, escopo),
     contasIa: contasIaRepo(conn, escopo),
     esperasDaCota: esperasDaCotaRepo(conn, escopo),

@@ -547,10 +547,10 @@ GRANT EXECUTE ON FUNCTION nod_decidir_pedido_link(uuid, uuid, uuid, boolean) TO 
 -- ALTER TABLE tenants DROP COLUMN IF EXISTS seg_proativas;
 -- ALTER TABLE tenants DROP COLUMN IF EXISTS seg_link_aprovacao;
 -- ALTER TABLE tenants DROP COLUMN IF EXISTS seg_criacao_bots;
--- ALTER TYPE motivo_negacao RENAME TO motivo_negacao_0203;
+-- ALTER TYPE motivo_negacao RENAME TO motivo_negacao_0207;
 -- CREATE TYPE motivo_negacao AS ENUM (
 --   'capacidade_desligada', 'teto_canal', 'alcance_insuficiente', 'fora_do_catalogo', 'plano_ausente',
 --   'plano_expirado', 'catalogo_vazio', 'conector_indisponivel', 'parada_ativa', 'args_invalidos',
 --   'falha_tecnica', 'timeout_transporte'
 -- );
--- DROP TYPE motivo_negacao_0203;
+-- DROP TYPE motivo_negacao_0207;

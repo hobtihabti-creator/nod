@@ -20,6 +20,9 @@ import { criarExecutarComando, iniciarLimpezaDasTasks, modoDaLimpeza, type Limpe
 import { iniciarDesfazeres, type Desfazeres } from "../src/adapters/executor/desfazeres.ts";
 import { chromeDoMac, iniciarNavegadorDaMaquina, motorDaMaquina, type NavegadorDaMaquina } from "../src/adapters/executor/navegador.ts";
 import { binarioAgentBrowser, type MotorNavegador } from "../src/adapters/navegador/motor-agent-browser.ts";
+import { criarNavegadorNativo, type NavegadorNativoDoApp } from "./navegador-nativo.ts";
+import { CANAIS_NAVEGADOR_NATIVO, type RespostaVistaNativa } from "../src/contracts/navegador-nativo.ts";
+import { lerPedidoVistaNativa } from "./navegador-nativo-relay.ts";
 import { criarCofresDoMac } from "./cofres-do-mac.ts";
 import { criarSeuComputadorLocal, type SeuComputadorLocal } from "../src/adapters/seu-computador/driver.ts";
 import { listarAppsLocais } from "../src/adapters/seu-computador/apps-locais.ts";
@@ -84,6 +87,7 @@ import { IDIOMA_DO_APP, templateDoMenu } from "./menu.ts";
 import { aoRecusarVersao, confirmarReinicio, sairAoFecharJanelas, criarAtualizacaoDoApp, servidorDeAtualizacao, linhaDaAtualizacao, linkDownloadMac, type CaixaReinicio, TEXTOS_ATUALIZACAO, type AtualizacaoDoApp, type EstadoAtualizacaoApp } from "./atualizacao.ts";
 import { criarArquivoDeLog, escreverDiagnostico, instalarOuvintesDeQueda, lerCaudaDoLog, MAX_BYTES_LOG } from "./diagnostico.ts";
 import { montarVmLocal, type VmLocalDoApp } from "./vm-local/ligar.ts";
+import { avisoDeChaveiro, textoDaPlataforma } from "./textos-plataforma.ts";
 import { montarDiagnostico, nomeArquivoDiagnostico, TETO_REGISTROS_BYTES, type EntradaDiagnostico } from "../src/domain/diagnostico-app.ts";
 import { definirDestinoDoLog, log } from "../src/obs/log.ts";
 import type { Inventario } from "../src/contracts/inventario.ts";
@@ -216,6 +220,12 @@ function seuComputador(): SeuComputadorLocal | null {
 }
 let motorDoNavegador: (() => Promise<MotorNavegador>) | null = null;
 /**
+ * ADR-209 (definido em 2026-12-14): com o computador ligado, as abas do bot são views deste app (a página de verdade),
+ * não um Chrome sem janela com a imagem transmitida. `NOD_NAVEGADOR_NATIVO=0` volta ao Chrome sem janela (o gatilho de
+ * reversão da ADR); o motor é criado uma vez por processo, então a escolha vale até o app fechar.
+ */
+let navegadorNativo: NavegadorNativoDoApp | null = null;
+/**
  * O agent-browser do app: no pacote, fora do asar em Contents/Resources/agent-browser (extraResources do
  * electron-builder.yml, montado por scripts/desktop/agent-browser-binario.mjs); no desenvolvimento, o do node_modules.
  */
@@ -231,8 +241,9 @@ function binarioDoNavegador(): string | null {
  */
 async function confirmarNoMac(motivo: string): Promise<boolean> {
   const texto = motivo.slice(0, 200);
-  if (systemPreferences.canPromptTouchID()) return systemPreferences.promptTouchID(texto).then(() => true, () => false);
-  const r = await dialog.showMessageBox({ type: "question", message: texto, detail: "O navegador do bot pede a sua confirmação neste Mac.", buttons: ["Confirmar", "Cancelar"], defaultId: 1, cancelId: 1 });
+  // App do Linux: canPromptTouchID só existe no macOS (fora dele a chamada é TypeError); lá vale o diálogo.
+  if (process.platform === "darwin" && systemPreferences.canPromptTouchID()) return systemPreferences.promptTouchID(texto).then(() => true, () => false);
+  const r = await dialog.showMessageBox({ type: "question", message: texto, detail: textoDaPlataforma("O navegador do bot pede a sua confirmação neste Mac.", process.platform), buttons: ["Confirmar", "Cancelar"], defaultId: 1, cancelId: 1 });
   return r.response === 0;
 }
 /** Revisão do #225: os turnos rodando neste Mac — a limpeza não mexe na pasta de nenhum deles. */
@@ -419,7 +430,7 @@ async function definirSom(ligado: boolean): Promise<PreferenciasDesktop> {
   return estadoPreferencias();
 }
 function montarMenu() {
-  Menu.setApplicationMenu(Menu.buildFromTemplate(templateDoMenu({ avisos: preferencias.avisos, empacotado: app.isPackaged, atualizacao: atualizacaoApp?.estado() }, {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(templateDoMenu({ avisos: preferencias.avisos, empacotado: app.isPackaged, atualizacao: atualizacaoApp?.estado(), plataforma: process.platform }, {
     // 24/11: parar pelo menu cortava o turno em curso sem deixar rastro; o log diz que foi a pessoa.
     conexao: () => { log("info", "menu_conexao", {}); void parar().then(mostrarSetup); }, definirAvisos: (ligado) => { void definirAvisos(ligado); }, exportarDiagnostico: () => { void exportarDiagnostico(); }, buscar: (acao) => { janelaWeb()?.webContents.send(CANAIS_DESKTOP.buscar, acao); },
     procurarAtualizacao: () => { atualizacaoApp?.procurar(true, true); }, reiniciarParaAtualizar: () => { void atualizacaoApp?.reiniciar(); },
@@ -615,7 +626,7 @@ async function configProvisoria(): Promise<Config | null> {
   // apagado: a falha pode ser passageira) e a próxima abertura sem conectar volta ao sem conta.
   if (existsSync(caminhoConfig())) {
     await rename(caminhoConfig(), `${caminhoConfig()}.ilegivel`).catch(() => undefined);
-    mensagem = "Não consegui ler a conexão guardada neste Mac (Keychain). Entre de novo, ou feche e abra o app para usar sem conta.";
+    mensagem = textoDaPlataforma("Não consegui ler a conexão guardada neste Mac (Keychain). Entre de novo, ou feche e abra o app para usar sem conta.", process.platform);
     return null;
   }
   if (!SERVIDOR_PADRAO || existsSync(caminhoEquipe())) return null;
@@ -709,6 +720,8 @@ async function parar() {
   desfazeresDoMac = null;
   navegadorDoMac?.parar();
   navegadorDoMac = null;
+  // ADR-209: sem conexão, as abas dos bots fecham (os logins ficam na sessão de cada bot).
+  navegadorNativo?.parar();
   vigiaIas?.parar();
   vigiaIas = null;
   contasNoServidor?.parar();
@@ -806,7 +819,8 @@ function abrirJanelaWeb(c: Config): Promise<void> {
     e.preventDefault();
     void confirmarFecharEmLigacao(nova).then((sim) => { if (sim) { definirEmLigacao(false); nova.close(); } });
   });
-  nova.on("closed", () => { cancelarEstado(); if (janela === nova) { janela = null; definirEmLigacao(false); quickChat?.destruir(); quickChat = null; fecharAvatares(); } });
+  // ADR-209: a janela oculta das abas dos bots sai junto, senão a última janela nunca fecha e o app não sai.
+  nova.on("closed", () => { cancelarEstado(); if (janela === nova) { janela = null; definirEmLigacao(false); quickChat?.destruir(); quickChat = null; fecharAvatares(); navegadorNativo?.parar(); } });
   nova.webContents.on("did-fail-load", (_e, code, _description, _url, main) => { if (main && code !== -3) { mensagem = mensagens.servidor_fora!; void mostrarSetup(); } });
   return nova.loadURL(c.url).then(() => { anterior?.close(); mensagem = "Conectado."; }, () => undefined);
 }
@@ -885,7 +899,8 @@ async function conectar(c: Config) {
     desfazeresDoMac = iniciarDesfazeres({ ponte: ponteHttp.ponte, pessoaId: dados.escopo.pessoaId, machineId: dados.machineId, home: homeDoMac });
     // ADR-190: o navegador do bot neste Mac (não depende da VM local). Chrome: o Google Chrome do sistema, senão o Chrome
     // for Testing que o agent-browser instala na primeira vez (chromeDoMac, motorDaMaquina).
-    motorDoNavegador ??= motorDaMaquina({ dados: join(app.getPath("userData"), "navegadores"), binario: binarioDoNavegador(), chrome: () => chromeDoMac(homedir()) });
+    if (process.env.NOD_NAVEGADOR_NATIVO !== "0") navegadorNativo ??= criarNavegadorNativo({ janela: janelaWeb, avisar: (evento) => { janelaWeb()?.webContents.send(CANAIS_NAVEGADOR_NATIVO.evento, evento); }, nomeDoApp: app.getName() });
+    motorDoNavegador ??= motorDaMaquina({ dados: join(app.getPath("userData"), "navegadores"), binario: binarioDoNavegador(), chrome: () => chromeDoMac(homedir()), ...(navegadorNativo ? { nativo: navegadorNativo.motor } : {}) });
     navegadorDoMac?.parar();
     // ADR-177/190 (L, A1): o 1Password, o Bitwarden, os cookies do Chrome da pessoa e o Touch ID, para os comandos da fila.
     const sc = seuComputador();
@@ -987,7 +1002,7 @@ async function conectar(c: Config) {
         // ADA-245: removido por outro lugar. O logout das contas já veio da puxada (contas-no-servidor.ts).
         if (remover) await removerDaquiNoMac(remover, depsRemoverNoMac(false));
         await parar();
-        if (!remover || remover.manterConexao) mensagem = "Este Mac foi desconectado pela tela do Nod.";
+        if (!remover || remover.manterConexao) mensagem = textoDaPlataforma("Este Mac foi desconectado pela tela do Nod.", process.platform);
         await mostrarSetup();
       },
       agendar: agendarTimer,
@@ -1411,7 +1426,7 @@ function depsRemoverNoMac(comLogout: boolean): DepsRemoverDaqui {
       await parar();
       await rm(caminhoConfig(), { force: true });
       configuracao = null;
-      mensagem = "Este Mac saiu da sua conta. Conecte de novo para usar o nod aqui.";
+      mensagem = textoDaPlataforma("Este Mac saiu da sua conta. Conecte de novo para usar o nod aqui.", process.platform);
     },
     // "Continuar ligado": para aqui e a conexão fica (conexao.enc); a próxima abertura do app conecta sem login.
     parar: () => parar(),
@@ -1650,6 +1665,9 @@ else {
     logDeepLink.liberar();
     instalarOuvintesDeQueda({ app, processo: process, registrar: (campos) => log("erro", "app_processo_caiu", campos), encerrando: () => encerrando, ehJanelaPrincipal: (conteudo) => !!janela && !janela.isDestroyed() && conteudo === janela.webContents });
     log("info", "app_iniciado", { versao: app.getVersion(), empacotado: app.isPackaged, arquitetura: process.arch });
+    // App do Linux: sem chaveiro do sistema o safeStorage não cifra e a conexão não se guarda; a tela diz o que fazer.
+    const semChaveiro = avisoDeChaveiro(process.platform, safeStorage.isEncryptionAvailable());
+    if (semChaveiro) { mensagem = semChaveiro; log("aviso", "chaveiro_indisponivel", { backend: safeStorage.getSelectedStorageBackend() }); }
     // NOD-93 (ADR-127): a VM local (só com NOD_VM_LOCAL=1 num Mac). A fase vai no anúncio, no máximo 1/s.
     vmLocal = montarVmLocal({ ambiente: process.env, plataforma: process.platform, arch: process.arch, versaoApp: app.getVersion(), macos: process.getSystemVersion(), dadosApp: app.getPath("userData"), recursos: process.resourcesPath, leitura: () => memoriaDoMac.daMaquina?.(), aoMudar: (v) => { void vigiaIas?.reanunciar().catch(() => undefined); primeiroUsoDaVm(v.estado); } });
     if (vmLocal) powerMonitor.on("resume", () => void vmLocal?.aoAcordarDoMac().catch(() => undefined));
@@ -1797,10 +1815,14 @@ else {
     // ADR-197: as duas permissões do macOS para o bot usar os apps (S1: o painel diz qual falta e abre o Ajuste certo).
     ipcMain.handle(CANAIS_MAC.seuComputadorPermissoes, (e) => {
       validarRemetenteWeb(e);
+      // App do Linux: isTrustedAccessibilityClient só existe no macOS (o job linux pegou o TypeError); sem o cua-driver
+      // não há permissão a mostrar, e a web trata null como "nada a mostrar".
+      if (process.platform !== "darwin") return null;
       return { acessibilidade: systemPreferences.isTrustedAccessibilityClient(false), gravacaoDeTela: systemPreferences.getMediaAccessStatus("screen") === "granted" };
     });
     ipcMain.handle(CANAIS_MAC.seuComputadorPedirPermissao, async (e, qual: unknown) => {
       validarRemetenteWeb(e);
+      if (process.platform !== "darwin") throw new Error("entrada_invalida");
       if (qual === "acessibilidade") {
         // Mostra o pedido do sistema (só na primeira vez) e abre o Ajuste, onde a pessoa liga o nod.
         systemPreferences.isTrustedAccessibilityClient(true);
@@ -1809,6 +1831,14 @@ else {
         await shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
       } else throw new Error("entrada_invalida");
       return true;
+    });
+    // ADR-209: só a janela principal posiciona a view (o Quick Chat e os avatares não têm a vista do navegador).
+    ipcMain.handle(CANAIS_NAVEGADOR_NATIVO.colocar, (e, cru: unknown): RespostaVistaNativa => {
+      validarRemetenteWeb(e);
+      const pedido = lerPedidoVistaNativa(cru);
+      if (!pedido) throw new Error("entrada_invalida");
+      if (e.sender !== janelaWeb()?.webContents || !navegadorNativo) return { mostrando: false };
+      return navegadorNativo.colocar(pedido);
     });
     ipcMain.handle(CANAIS_MAC.seuComputadorParar, async (e) => { validarRemetenteWeb(e); ilhaDoMac?.esconder(); await seuComputadorDoMac?.parar(); return true; });
     ipcMain.handle(CANAIS_MAC.definirFerramentaMac, async (e, familia: unknown, ligada: unknown) => {
@@ -2003,6 +2033,9 @@ else {
     // ADR-069: entrar pelo navegador e voltar com a chave, sem copiar nada. A invocação dura até a pessoa confirmar (ou o prazo vencer).
     ipcMain.handle("nod:parear", async (e, valor: unknown) => {
       validarRemetente(e);
+      // App do Linux sem chaveiro: falha antes do navegador (a conexão não teria onde ser guardada).
+      const semChaveiro = avisoDeChaveiro(process.platform, safeStorage.isEncryptionAvailable());
+      if (semChaveiro) return { mensagem: semChaveiro };
       if (conectando) return { mensagem: "Conexão em andamento…" };
       conectando = true;
       mensagem = ""; // NOD-406: a dica do "Sou da equipe" não esconde o erro desta tentativa.
@@ -2025,6 +2058,9 @@ else {
     });
     ipcMain.handle("nod:conectar", async (e, dados: unknown) => {
       validarRemetente(e);
+      // App do Linux sem chaveiro: falha antes do navegador (a conexão não teria onde ser guardada).
+      const semChaveiro = avisoDeChaveiro(process.platform, safeStorage.isEncryptionAvailable());
+      if (semChaveiro) return { mensagem: semChaveiro };
       if (conectando) return { mensagem: "Conexão em andamento…" };
       conectando = true;
       mensagem = ""; // NOD-406: a dica do "Sou da equipe" não esconde o erro desta tentativa.
@@ -2032,7 +2068,7 @@ else {
         if (!dados || typeof dados !== "object" || !("url" in dados) || !("chave" in dados) || typeof dados.chave !== "string" || dados.chave.length > 1024 || !dados.chave) throw new FalhaPonte("resposta_invalida");
         await conectar({ url: urlServidor(dados.url, !app.isPackaged), chave: dados.chave });
         await marcarEquipeDoApp();
-      } catch (erro) { if (erro instanceof FalhaPonte) mensagem = mensagens[erro.codigo]!; else if (!mensagem) mensagem = "Não foi possível conectar. Confira sua conta de IA e o acesso ao Keychain."; }
+      } catch (erro) { if (erro instanceof FalhaPonte) mensagem = mensagens[erro.codigo]!; else if (!mensagem) mensagem = textoDaPlataforma("Não foi possível conectar. Confira sua conta de IA e o acesso ao Keychain.", process.platform); }
       finally { conectando = false; }
       return { mensagem };
     });

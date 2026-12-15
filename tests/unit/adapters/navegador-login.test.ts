@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AVISO_SEM_TOUCH_ID, CHROME_SEM_SESSAO, CONFIRME_NO_MAC, criarNavegadores, fraseDaMaquina, TROUXE_DO_CHROME, type OpcoesNavegadores } from "../../../src/adapters/fundo/navegadores.ts";
+import { abaParaLog, AVISO_SEM_TOUCH_ID, CHROME_NAO_BASTOU, CHROME_SEM_SESSAO, COOKIES_APLICADOS, CONFIRME_NO_MAC, criarNavegadores, DO_CHROME, DO_CHROME_SEM_CONFIRMAR, fraseDaMaquina, JS_SINAL_DE_SESSAO, SESSAO_PRESA, TROUXE_DO_CHROME, type OpcoesNavegadores } from "../../../src/adapters/fundo/navegadores.ts";
 import type { MacDaPessoa } from "../../../src/adapters/navegador/mac-da-pessoa.ts";
 import type { MotorNavegador, RefLida } from "../../../src/adapters/navegador/motor-agent-browser.ts";
 import { FalhaNavegador, SELETOR_CAMPO } from "../../../src/adapters/navegador/motor-agent-browser.ts";
@@ -9,6 +9,8 @@ import { SEM_LIBERACOES, type LiberacoesNavegador } from "../../../src/domain/na
 import { DIGITADO_DURA_MS, googleRecusouOLogin, MOTIVO_SEM_MAC } from "../../../src/domain/navegador-cofre.ts";
 import type { ElementoNaPagina } from "../../../src/domain/navegador-ensinar.ts";
 import { MARLON } from "../use-cases/deps-l5.ts";
+import type { ZeladorRecursos } from "../../../src/adapters/navegador/zelador-recursos.ts";
+import type { SituacaoChrome } from "../../../src/domain/navegador-watchdog.ts";
 
 /**
  * O login com cofre, o código por SMS, a oferta de guardar e a aprovação completa do navegador do bot (ADR-190, L e A;
@@ -47,11 +49,20 @@ let mac: { ligado: boolean; lista: Awaited<ReturnType<MacDaPessoa["listar"]>>; c
 let lugarMac: boolean;
 /** QA-203: o login do Itaú apagado na tela Cofre depois que o cartão montou as opções. */
 let loginApagado: boolean;
+/** XUM-82: o sinal de sessão que a página mostra (JS_SINAL_DE_SESSAO) e o que o recarregar faz com a página. */
+let sinalSessao: boolean;
+let aoRecarregar: (() => void) | null;
+/** Revisão do XUM-82: segura uma operação do motor (a corrida entre duas puxadas do Chrome). */
+let antesDe: Record<string, () => Promise<void>>;
+/** XUM-82: a página depois do recarregar mostra a conta aberta (fora do login, sem campos, com "Sair"). */
+const ficaLogado = (url = "https://www.itau.com.br/conta") => () => { urlAgora = url; campos = { usuario: false, senha: false, codigo: false }; sinalSessao = true; };
 
 const motor: MotorNavegador = new Proxy({} as MotorNavegador, {
   get(_t, op: string) {
     if (op === "lugar") return { tipo: "nod" };
     return async (...args: unknown[]) => {
+      const segurar = antesDe[op];
+      if (segurar) await segurar();
       chamadas.push({ op, args: args.slice(1) });
       switch (op) {
         case "abrir": urlAgora = String(args[1]); return { url: urlAgora, titulo: "Itaú" };
@@ -64,6 +75,8 @@ const motor: MotorNavegador = new Proxy({} as MotorNavegador, {
         case "obter": return args[1] === "caixa" ? { x: 10, y: 20, w: 120, h: 40 } : args[1] === "titulo" ? "WhatsApp" : null;
         case "descreverElemento": return elemento;
         case "focado": return { papel: "button", nome: "Entrar" };
+        case "avaliar": return args[1] === JS_SINAL_DE_SESSAO ? sinalSessao : undefined;
+        case "historico": if (args[1] === "recarregar") aoRecarregar?.(); return undefined;
         default: return undefined;
       }
     };
@@ -175,6 +188,9 @@ beforeEach(() => {
   mac = { ligado: true, lista: [{ fonte: "1password", ref: "op://v1/i1/password", rotulo: "Itaú · marlon@…", disponivel: true }], chamadas: [], touch: "confirmado", falhaLer: null, cookies: [{ name: "sessao", value: "abc", domain: ".itau.com.br", path: "/", expires: -1, secure: true, httpOnly: true, sameSite: "Lax" }] };
   lugarMac = false;
   loginApagado = false;
+  sinalSessao = false;
+  aoRecarregar = null;
+  antesDe = {};
 });
 
 describe("L1: o cartão de login monta as opções sem segredo", () => {
@@ -207,6 +223,20 @@ describe("L1: o cartão de login monta as opções sem segredo", () => {
   });
 });
 
+
+/**
+ * XUM-69: a ordem entre a trava do segredo (a vista com segredoNaPagina) e a digitação no campo (inserirTexto). O e2e no
+ * Chromium real mostrou quadros do meio da digitação com o código na tela: a trava tem de vir ANTES.
+ */
+function ordemTravaDigita(): string[] {
+  const ordem: string[] = [];
+  const pushVista = vistas.push.bind(vistas);
+  vistas.push = (...v: VistaNavegador[]) => { for (const x of v) if (x.segredoNaPagina && !ordem.includes("trava")) ordem.push("trava"); return pushVista(...v); };
+  const pushChamada = chamadas.push.bind(chamadas);
+  chamadas.push = (...c: { op: string; args: unknown[] }[]) => { for (const x of c) if (x.op === "inserirTexto") ordem.push("digita"); return pushChamada(...c); };
+  return ordem;
+}
+
 describe("L3: preencher sem o bot ver", () => {
   it("QA-203: login apagado do cofre com o cartão aberto — a opção sai do cartão, que diz por quê; nada é digitado", async () => {
     const n = criar();
@@ -235,6 +265,15 @@ describe("L3: preencher sem o bot ver", () => {
     // O bot volta e a leitura está travada até a página mudar.
     expect(corpo(await chamar(n, "navegador_ler", {}))).toMatchObject({ erro: "segredo_na_pagina" });
     expect(tudoQueSaiu()).not.toContain(SENHA);
+  });
+
+  it("XUM-69: a página trava antes de a senha do cofre do nod tocar o campo (nenhum quadro com a senha sai)", async () => {
+    const n = criar();
+    const decisao = await noLoginDoItau(n);
+    const ordem = ordemTravaDigita();
+    await n.escolherLogin(MARLON, A, decisao, { fonte: "nod", ref: LOGIN_ID });
+    expect(ordem).toEqual(["trava", "digita"]);
+    expect(n.vista(MARLON, A)!.segredoNaPagina).toBe(true);
   });
 
   it("1Password com o navegador no servidor: o Mac lê, o servidor digita; a resposta diz 'Confirme no seu Mac'", async () => {
@@ -271,6 +310,27 @@ describe("L3: preencher sem o bot ver", () => {
     expect(retomadas).toEqual([]);
   });
 
+  // Regression: QA XUM-69 — a trava antes de preencher entrava antes da confirmação no Mac; recusada, a página ficava
+  // travada (vista apagada para a pessoa, leitura recusada para o bot) sem segredo nenhum nela.
+  // Found by /qa on 2026-12-09
+  it.each([["servidor", false], ["Mac", true]] as const)("QA: recusou no Mac com o navegador no %s: nada foi digitado, a página não fica travada", async (_lugar, noMac) => {
+    mac.falhaLer = new FalhaNavegador("recusado", "cancelou");
+    lugarMac = noMac;
+    const n = noMac ? criar({ lugarDe: async () => ({ tipo: "roda", lugar: { tipo: "mac", nome: "Mac" }, desvio: null }) }) : criar();
+    if (noMac) macFalso.preencher = async (...a) => { mac.chamadas.push({ op: "preencher", args: a.slice(1) }); throw mac.falhaLer!; };
+    try {
+      const decisao = await noLoginDoItau(n);
+      const r = await n.escolherLogin(MARLON, A, decisao, { fonte: "1password", ref: "op://v1/i1/password" });
+      // Esperando a confirmação no Mac, nada secreto tocou a página ainda.
+      if (!noMac) expect(r.vista.segredoNaPagina).toBe(false);
+      await n.esperarLogin(A);
+      expect(chamadas.some((c) => c.op === "inserirTexto")).toBe(false);
+      expect(n.vista(MARLON, A)).toMatchObject({ segredoNaPagina: false, pedido: { etapa: "escolher" } });
+    } finally {
+      macFalso.preencher = async (...a) => { mac.chamadas.push({ op: "preencher", args: a.slice(1) }); return { usuario: true, senha: true }; };
+    }
+  });
+
   it("a página mudou de site depois do cartão: nada é preenchido; item de outro site nunca é usado", async () => {
     const n = criar();
     const decisao = await noLoginDoItau(n);
@@ -302,14 +362,54 @@ describe("L3: preencher sem o bot ver", () => {
 
 describe("L1: trazer do meu Chrome", () => {
   it("navegador no servidor: os cookies do site vêm do Mac, entram pelo relay e a página recarrega", async () => {
-    const n = criar();
+    aoRecarregar = ficaLogado();
+    const n = criar({ msConferirLogin: 0 });
     const decisao = await noLoginDoItau(n);
     expect((await n.escolherLogin(MARLON, A, decisao, "chrome")).aviso).toBe(CONFIRME_NO_MAC);
     await n.esperarLogin(A);
     expect(mac.chamadas.at(-1)).toEqual({ op: "cookies", args: [A, "www.itau.com.br", false] });
     expect(chamadas.find((c) => c.op === "definirCookies")?.args).toEqual([mac.cookies]);
     expect(chamadas.find((c) => c.op === "historico")?.args).toEqual(["recarregar"]);
-    expect(retomadas[0]!.texto).toContain("Trouxe do Chrome da pessoa a sessão de itau.com.br (1 cookies)");
+    expect(retomadas[0]!.texto).toBe(DO_CHROME("itau.com.br", 1));
+    expect(retomadas[0]!.texto).toContain("conferi");
+  });
+
+  it("XUM-82: cookies aplicados e a página ainda no login: nada de sucesso; o login passa à pessoa uma vez, na mesma página", async () => {
+    const n = criar({ msConferirLogin: 0 });
+    const decisao = await noLoginDoItau(n);
+    await n.escolherLogin(MARLON, A, decisao, "chrome");
+    await n.esperarLogin(A);
+    expect(chamadas.find((c) => c.op === "definirCookies")).toBeTruthy();
+    expect(retomadas).toEqual([]);
+    const v = n.vista(MARLON, A)!;
+    expect(v.controle).toBe("pessoa");
+    expect(v.pedido).toMatchObject({ decisaoId: decisao, etapa: "eu_mesmo", erro: CHROME_NAO_BASTOU("itau.com.br") });
+    // A página do login ficou (nenhum about:blank, nenhuma reabertura por cima).
+    expect(chamadas.filter((c) => c.op === "abrir").map((c) => c.args[0])).toEqual(["https://www.itau.com.br/login"]);
+    expect(JSON.stringify(retomadas) + JSON.stringify(vistas)).not.toContain("Trouxe do Chrome");
+  });
+
+  it("XUM-82: fora do login e sem campos, mas sem sinal de sessão: o bot ouve que não deu para confirmar", async () => {
+    aoRecarregar = () => { urlAgora = "https://www.itau.com.br/inicio"; campos = { usuario: false, senha: false, codigo: false }; };
+    const n = criar({ msConferirLogin: 0 });
+    const decisao = await noLoginDoItau(n);
+    await n.escolherLogin(MARLON, A, decisao, "chrome");
+    await n.esperarLogin(A);
+    expect(retomadas).toEqual([{ decisaoId: decisao, texto: DO_CHROME_SEM_CONFIRMAR("itau.com.br", 1) }]);
+    expect(retomadas[0]!.texto).toContain("Não diga que entrou");
+  });
+
+  it("XUM-82 (P1): Google/Workspace não copia sessão: nada sai do Chrome e a pessoa entra uma vez, com o porquê", async () => {
+    const n = criar({ msConferirLogin: 0 });
+    await chamar(n, "navegador_abrir", { url: "https://admin.google.com/" });
+    urlAgora = "https://accounts.google.com/v3/signin/challenge/pwd";
+    await chamar(n, "navegador_abrir", { url: "https://admin.google.com/" });
+    await chamar(n, "navegador_entrar", { site: "admin.google.com", motivo: "conferir os usuários" });
+    const decisao = "pedido-1";
+    expect((await n.escolherLogin(MARLON, A, decisao, "chrome")).aviso).toBeNull();
+    expect(mac.chamadas.filter((c) => c.op === "cookies")).toEqual([]);
+    expect(n.vista(MARLON, A)!.pedido).toMatchObject({ etapa: "eu_mesmo", erro: SESSAO_PRESA("admin.google.com") });
+    expect(n.vista(MARLON, A)!.controle).toBe("pessoa");
   });
 
   it("navegador no Mac: os cookies vão direto para ele; sem sessão no Chrome, o cartão diz", async () => {
@@ -345,7 +445,9 @@ describe("2026-11-23: trazer do meu Chrome pelo ⋯ e na recusa do Google", () =
 
   it("o bot cai na recusa: a vista guarda o site de origem, o bot ouve para não contornar e a pessoa traz do Chrome", async () => {
     mac.cookies = [{ name: "li_at", value: "x", domain: ".linkedin.com", path: "/", expires: -1, secure: true, httpOnly: true, sameSite: "Lax" }];
-    const n = criar();
+    campos = { usuario: false, senha: false, codigo: false };
+    sinalSessao = true;
+    const n = criar({ msConferirLogin: 0 });
     await chamar(n, "navegador_abrir", { url: "https://www.linkedin.com/login" });
     const r = corpo(await chamar(n, "navegador_abrir", { url: REJEITADO }));
     expect(String(r.instrucao)).toContain("não tente de novo nem contorne");
@@ -361,13 +463,51 @@ describe("2026-11-23: trazer do meu Chrome pelo ⋯ e na recusa do Google", () =
   });
 
   it("pelo ⋯ no site da aba: recarrega; um pedido de login aberto fecha com a frase do Chrome e o bot segue", async () => {
-    const n = criar();
+    aoRecarregar = ficaLogado();
+    const n = criar({ msConferirLogin: 0 });
     const decisao = await noLoginDoItau(n);
     const t = await n.trazerDoChrome(MARLON, A);
     expect(mac.chamadas.at(-1)).toEqual({ op: "cookies", args: [A, "www.itau.com.br", false] });
     expect(chamadas.find((c) => c.op === "historico")?.args).toEqual(["recarregar"]);
-    expect(t.trazidos).toBe(1);
-    expect(retomadas).toEqual([{ decisaoId: decisao, texto: expect.stringContaining("Trouxe do Chrome da pessoa a sessão de itau.com.br") }]);
+    expect(t).toMatchObject({ trazidos: 1, aviso: TROUXE_DO_CHROME("itau.com.br") });
+    expect(retomadas).toEqual([{ decisaoId: decisao, texto: DO_CHROME("itau.com.br", 1) }]);
+  });
+
+  it("XUM-82: pelo ⋯ com a página ainda no login: o aviso não promete e o pedido aberto vira um controle humano", async () => {
+    const n = criar({ msConferirLogin: 0 });
+    const decisao = await noLoginDoItau(n);
+    const t = await n.trazerDoChrome(MARLON, A);
+    expect(t).toMatchObject({ trazidos: 1, aviso: CHROME_NAO_BASTOU("itau.com.br") });
+    expect(retomadas).toEqual([]);
+    expect(n.vista(MARLON, A)!.pedido).toMatchObject({ decisaoId: decisao, etapa: "eu_mesmo" });
+    // Sem pedido aberto e sem sinal claro: só "aplicados", nunca "entrou".
+    const n2 = criar({ msConferirLogin: 0 });
+    await chamar(n2, "navegador_abrir", { url: "https://www.itau.com.br/" });
+    campos = { usuario: false, senha: false, codigo: false };
+    expect(await n2.trazerDoChrome(MARLON, A)).toMatchObject({ trazidos: 1, aviso: COOKIES_APLICADOS("itau.com.br") });
+  });
+
+  it("revisão do XUM-82: enquanto a página é conferida, outra puxada do Chrome ou outra escolha de login esperam (login_em_curso)", async () => {
+    aoRecarregar = ficaLogado();
+    const n = criar({ msConferirLogin: 0 });
+    const decisao = await noLoginDoItau(n);
+    let soltar!: () => void;
+    let chegou!: () => void;
+    const naConferencia = new Promise<void>((ok) => { chegou = ok; });
+    let segurou = false;
+    antesDe = { camposDeLogin: () => { if (segurou) return Promise.resolve(); segurou = true; chegou(); return new Promise<void>((ok) => { soltar = ok; }); } };
+    const primeira = n.trazerDoChrome(MARLON, A);
+    await naConferencia;
+    await expect(n.trazerDoChrome(MARLON, A)).rejects.toMatchObject({ codigo: "estado_invalido", cause: "login_em_curso" });
+    await expect(n.escolherLogin(MARLON, A, decisao, "eu_mesmo")).rejects.toMatchObject({ codigo: "estado_invalido", cause: "login_em_curso" });
+    antesDe = {};
+    soltar();
+    expect(await primeira).toMatchObject({ trazidos: 1, aviso: TROUXE_DO_CHROME("itau.com.br") });
+    expect(mac.chamadas.filter((c) => c.op === "cookies")).toHaveLength(1);
+    expect(retomadas).toEqual([{ decisaoId: decisao, texto: DO_CHROME("itau.com.br", 1) }]);
+    // Terminada a primeira, a trava sai.
+    expect(n.vista(MARLON, A)).toBeTruthy();
+    await expect(n.trazerDoChrome(MARLON, A)).resolves.toMatchObject({ trazidos: 1 });
   });
 
   it("sem sessão, com o Chrome que pede a extensão e com o aparelho desligado", async () => {
@@ -519,7 +659,7 @@ describe("L4: o código por SMS", () => {
     const n = criar();
     await chamar(n, "navegador_abrir", { url: "https://www.itau.com.br/token" });
     await chamar(n, "navegador_pedir_ajuda", { motivo: "o banco mandou um SMS", codigo: true });
-    expect(n.vista(MARLON, A)!.pedido).toEqual({ tipo: "ajuda", decisaoId: "pedido-1", motivo: "o banco mandou um SMS", desafio: { tipo: "dois_fatores" }, codigo: true });
+    expect(n.vista(MARLON, A)!.pedido).toEqual({ tipo: "ajuda", decisaoId: "pedido-1", motivo: "o banco mandou um SMS", desafio: { tipo: "dois_fatores", detalhe: "campo_codigo", origem: "declarado" }, codigo: true });
     await expect(n.enviarCodigo(MARLON, A, "pedido-1", "12\n3")).rejects.toThrow("entrada_invalida");
     const v = await n.enviarCodigo(MARLON, A, "pedido-1", CODIGO);
     expect(chamadas.filter((c) => c.op === "inserirTexto")).toEqual([{ op: "inserirTexto", args: [SELETOR_CAMPO.codigo, CODIGO] }]);
@@ -528,6 +668,16 @@ describe("L4: o código por SMS", () => {
     respostas.push(v);
     expect(tudoQueSaiu()).not.toContain(CODIGO);
     await expect(n.enviarCodigo(MARLON, A, "pedido-1", CODIGO)).rejects.toThrow("estado_invalido");
+  });
+
+  it("XUM-69: o código trava a página antes de ser digitado; se a digitação falha, a trava fica", async () => {
+    campos = { usuario: false, senha: false, codigo: true };
+    const n = criar();
+    await chamar(n, "navegador_abrir", { url: "https://www.itau.com.br/token" });
+    await chamar(n, "navegador_pedir_ajuda", { motivo: "SMS", tipo: "dois_fatores" });
+    const ordem = ordemTravaDigita();
+    await n.enviarCodigo(MARLON, A, "pedido-1", CODIGO);
+    expect(ordem).toEqual(["trava", "digita"]);
   });
 
   it("XUM-60: um CAPTCHA aberto não aceita código; só o desafio dois_fatores digita na página", async () => {
@@ -709,3 +859,55 @@ it("XUM-34: leitura do cofre atrasada não preenche depois da dispensa", async (
   expect(chamadas.filter((x) => ["preencher", "inserirTexto"].includes(x.op))).toHaveLength(0);
   expect(retomadas).toHaveLength(0);
 });
+
+// QA do PR #527 (2026-12-09): o mutante que tirava o login em curso da situação do Chrome sobrevivia. Com a sessão vindo do
+// Chrome da pessoa (sem pedido aberto e com o controle no bot), o zelador de recursos não mexe nem pausa.
+describe("revisão do XUM-82: o evento navegador_desconectou", () => {
+  it("a aba ativa vai ao log só como host (http) ou esquema; nunca caminho, query ou o texto de um data:", () => {
+    expect(abaParaLog("https://app.exemplo.com/conta?token=abc#x")).toBe("app.exemplo.com");
+    expect(abaParaLog("about:blank")).toBe("about:blank");
+    expect(abaParaLog("file:///Users/fulano/Documentos/extrato.pdf")).toBe("file:");
+    expect(abaParaLog("data:text/html,<h1>Saldo 3.780</h1>")).toBe("data:");
+    expect(abaParaLog("chrome-extension://abcdef/pagina.html")).toBe("chrome-extension:");
+    expect(abaParaLog("")).toBe("");
+  });
+
+  it("a queda no meio da ferramenta vira UM evento com target, geração, aba ativa e motivo, sem a URL nem o detalhe", async () => {
+    const n = criar();
+    urlAgora = "file:///Users/fulano/Documentos/extrato.html";
+    await chamar(n, "navegador_ler", {});
+    logs.length = 0;
+    const cair = async () => { throw new FalhaNavegador("indisponivel", "a máquina não está conectada: Saldo 3.780 na tela"); };
+    antesDe = { ler: cair, snapshot: cair };
+    const r = corpo(await chamar(n, "navegador_ler", {}));
+    expect(r).toMatchObject({ erro: "indisponivel" });
+    const eventos = logs.filter((l) => l[1] === "navegador_desconectou");
+    expect(eventos).toHaveLength(1);
+    const campos = eventos[0]![2] as Record<string, unknown>;
+    expect(campos).toMatchObject({ agente_id: A, ferramenta: "navegador_ler", aba_ativa_host: "file:", motivo: "maquina_sem_presenca" });
+    expect(Object.keys(campos)).toEqual(expect.arrayContaining(["target_id", "geracao", "aba"]));
+    expect(JSON.stringify(eventos)).not.toContain("fulano");
+    expect(JSON.stringify(eventos)).not.toContain("Saldo");
+  });
+});
+
+it("XUM-67: com o login em curso (trazer do Chrome), o zelador vê a pessoa no Chrome", async () => {
+  const situacoes: SituacaoChrome[] = [];
+  const zelador: ZeladorRecursos = {
+    envolver: (m) => m, esquecer: () => {}, cicloDe: () => null, marcarTexto: () => {}, sobrepor: (_id, abas) => ({ abas: [...abas], acordar: false }),
+    zelar: async (_m, _s, sit) => { situacoes.push(sit); return { acao: "nada", saude: null, mexeu: false }; },
+  };
+  let entregar!: (v: typeof mac.cookies) => void;
+  const pendente = new Promise<typeof mac.cookies>((resolve) => { entregar = resolve; });
+  const n = criar({ zelador, mac: { ...macFalso, cookies: async () => pendente } });
+  await chamar(n, "navegador_abrir", { url: "https://www.itau.com.br/" });
+  const trazendo = n.trazerDoChrome(MARLON, A);
+  await vi.waitFor(() => expect(n.vista(MARLON, A)).toMatchObject({ pedido: null, controle: "bot" }));
+  await n.pausarOciosos();
+  expect(situacoes.at(-1)).toMatchObject({ comPessoa: true });
+  entregar([]);
+  await trazendo;
+  await n.pausarOciosos();
+  expect(situacoes.at(-1)).toMatchObject({ comPessoa: false });
+});
+
