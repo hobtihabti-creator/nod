@@ -421,6 +421,7 @@ html[data-estreita] .ws-anel { top: 52px; left: 0; }
 .wsp-valor-passivo { color: var(--ink-2); font-size: var(--fs-corpo-2); font-weight: var(--peso-medio); }
 
 @media (hover: none) and (pointer: coarse) and (max-width: 600px), (hover: none) and (pointer: coarse) and (max-height: 500px) {
+  .wsp-secao .lc-copiar-link { display: none; }
   .wsp-seg-form { flex-direction: column; align-items: stretch; }
   .wsp-seg-form input, .wsp-seg-form .bt { flex: 0 0 auto; font-size: var(--cel-campo); min-height: var(--cel-alvo); height: var(--cel-alvo); }
   :is(.espaco-conteudo .wsp-secao, .wsp-secao) .wsp-pedido-acoes .bt,

@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { estadoInicial, reduzir } from "../../../web/estado/reducer.ts";
 import { AJUSTES, buscarAjustes, NOME_DA_SECAO } from "../../../web/lib/ajustes.ts";
+import { CONSULTA_CELULAR } from "../../../web/lib/celular.ts";
 import { ErroApi } from "../../../web/lib/erro-api.ts";
 import { fraseDoErroDoWorkspace } from "../../../web/lib/workspaces.ts";
 import type { DadosConta } from "../../../web/telas/config-conta.ts";
@@ -56,5 +58,11 @@ describe("ADA-319 · Ajustes › Segurança (catálogo e navegação)", () => {
     expect(fraseDoErroDoWorkspace(err, { nao_permitido: "Este convite é para outro e-mail." })).toBe(
       "Só e-mails @leapy.test podem entrar no Leapy.",
     );
+  });
+
+  it("oculta .lc-copiar-link dentro de .wsp-secao no celular para não deslocar linhas da grade", () => {
+    const css = readFileSync(new URL("../../../web/workspaces.css", import.meta.url), "utf8");
+    const bloco = css.slice(css.lastIndexOf(`@media ${CONSULTA_CELULAR} {`));
+    expect(bloco).toContain(".wsp-secao .lc-copiar-link { display: none; }");
   });
 });

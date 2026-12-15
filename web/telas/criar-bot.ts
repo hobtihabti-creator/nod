@@ -3,6 +3,7 @@ export { COR_PADRAO, FORMA_PADRAO, NOME_MAX } from "../lib/aparencia-do-bot.ts";
 import { NOME_MAX } from "../lib/aparencia-do-bot.ts";
 import { esc, iconeAgente } from "../lib/render.ts";
 import { CORES_MASCOTE, FORMAS_MASCOTE, NOME_DA_COR, NOME_DA_FORMA, type EstadoMascote } from "../lib/mascote.ts";
+import { ehRecusaDoServidor } from "../lib/erro-api.ts";
 import { ErroDoPreparo, subtituloDoPreparo, type EstadoPreparo, type EtapasDoPreparo } from "../lib/preparo.ts";
 
 /**
@@ -219,6 +220,11 @@ export type DepsDialogoCriarBot = {
 
 export const ERRO_AO_CRIAR = "Não deu para criar o bot. Tente de novo.";
 
+/** Preserva a recusa de regra do servidor (ex.: 403 nao_permitido); falhas transitórias pedem nova tentativa. */
+export function erroDoDialogoCriarBot(erro: unknown): string {
+  return ehRecusaDoServidor(erro) && erro instanceof Error && erro.message ? erro.message : ERRO_AO_CRIAR;
+}
+
 /** Abre o diálogo "Criar novo bot"; resolve quando ele fecha (true = criou). */
 export function abrirCriarBot(deps: DepsDialogoCriarBot, inicial: { nome?: string } = {}, doc: Document = document, memoria = memoriaDaSessao): Promise<boolean> {
   doc.getElementById("criar-bot")?.remove();
@@ -274,9 +280,9 @@ export function abrirCriarBot(deps: DepsDialogoCriarBot, inicial: { nome?: strin
       deps.aoCriar(criado, pedido);
       // A conversa já trocou por trás; o diálogo fecha seco no quadro seguinte.
       (doc.defaultView ?? window).requestAnimationFrame(() => { fechar(); deps.depoisDeCriar?.(criado); });
-    } catch {
+    } catch (erro) {
       f.criando = false;
-      f.erro = ERRO_AO_CRIAR;
+      f.erro = erroDoDialogoCriarBot(erro);
       dlg.classList.remove("criando");
       deps.aoFalhar?.(pedido);
       desenhar();
