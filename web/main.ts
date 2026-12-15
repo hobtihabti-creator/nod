@@ -1,8 +1,10 @@
+import { relogioNaBarra, tarefasEsperandoOProvedor } from "./telas/relogio-do-bot.ts";
 import { ligarSpinnersSincronizados } from "./lib/spinners-sincronizados.ts";
 import { criarSugestoesDaNovaConversa } from "./lib/sugestao-nova-conversa.ts";
 import { htmlPainelSeuComputador } from "./lib/seu-computador-painel.ts";
 import type { RespostaVistaSeuComputador } from "../src/contracts/seu-computador.ts";
 import type { PermissoesDoMac } from "./telas/ajustes-seu-computador.ts";
+import { entregarCodigo, perguntarExtensao, TELA_SEU_CHROME_INICIAL, type TelaSeuChrome } from "./lib/seu-chrome.ts";
 import { comFraseDoTeto, FRASE_TETO_ROTINAS, FRASE_TETO_TOKENS_MCP } from "./lib/frase-do-teto.ts";
 import { criarFilaOffline, falhouPorRede, MOTIVO_OFFLINE } from "./lib/fila-offline.ts";
 import { abrirDialogoDeHandoff } from "./telas/dialogo-handoff.ts";
@@ -24,7 +26,7 @@ import { perfilMudou } from "./lib/perfil-mudou.ts";
 import "./lib/mascote-elemento.ts";
 import { ligarModoDeFoco } from "./lib/modo-de-foco.ts";
 import { alternarExplicacao, detailsParaFecharComEsc } from "./lib/recomeco.ts";
-import { abrirPreviaArquivo } from "./telas/previa-arquivo.ts";
+import { abrirPreviaArquivo, aoFalharImportDaPrevia, cardDaPreviaDepoisDaRecarga } from "./telas/previa-arquivo.ts";
 import { abrirComputador, aplicarModoDevNoComputador } from "./telas/computador.ts";
 import { abrirTelaCheia } from "./telas/tela-cheia.ts";
 import { preencherMiniaturasAjuda } from "./lib/miniatura-ajuda.ts";
@@ -115,6 +117,7 @@ import { criarSeletorNaTela } from "./lib/seletor-workspace-na-tela.ts";
 import { criarTelaPessoas } from "./lib/pessoas-workspace.ts";
 import { barraNaJanela, modoDaJanela } from "./lib/barra-do-workspace.ts";
 import { renderPessoas, renderWorkspace } from "./telas/config-pessoas.ts";
+import { renderSeguranca } from "./telas/config-seguranca.ts";
 import { htmlTopoDoWorkspace, htmlVoltarParaContas } from "./telas/seletor-workspace.ts";
 import { lerSituacaoDosConvites } from "./telas/aviso-workspace.ts";
 import { abrirPaginaDoConvite, conviteGuardado, guardarConvite, tokenDoCaminho } from "./lib/convite-na-tela.ts";
@@ -244,6 +247,8 @@ import { abertasPorAgente, pedidoParaAguardando, perguntasPorAgente, renderIncid
 import { aparenciaDoComposer, topoDoComposer } from "./telas/pergunta.ts";
 import { BANDEJA, naoLidaDe, nomeDaConversa, renderNaoLidos, rotuloNaoLidos } from "./telas/nao-lidos.ts";
 import { DURACAO_AVISO_LOTE_MS, mostrarAvisoDesfazer } from "./lib/aviso-desfazer.ts";
+import { agruparPorProvedor, CHAVE_FILA_ALTERNA } from "./lib/fila-de-contas.ts";
+import { ordemDasIasNaFila } from "./telas/contas-lista.ts";
 import { criarTrocaDePasso } from "./lib/navegador-troca-de-passo.ts";
 import { criarAtualizacaoNaWeb } from "./lib/atualizacao-app.ts";
 import { criarPonteSimuladaNaWeb, versaoSimuladaNaWeb } from "./lib/atualizacao-simulada-web.ts";
@@ -484,11 +489,11 @@ function extrasDoDs(): { balaoCor: boolean; sons: ReturnType<typeof lerSons>; bu
 }
 /** O que as Configurações ganharam na frente nova: o visual (ADR-167), Aprovações (ADR-166) e o Mac (ADR-173). Num só
  * extra para o render() de Seu espaço caber na guarda da NOD-370. */
-function extrasDasConfiguracoes(): ReturnType<typeof extrasDoDs> & { aprovacoes: () => string; cofre: () => string; mac: AjustesMac | null; permissoesSeuComputador: PermissoesDoMac | null; sobre: () => string; workspaceTime: { workspace: () => string; pessoas: () => string } | null } {
+function extrasDasConfiguracoes(): ReturnType<typeof extrasDoDs> & { aprovacoes: () => string; cofre: () => string; mac: AjustesMac | null; permissoesSeuComputador: PermissoesDoMac | null; seuChrome: TelaSeuChrome; sobre: () => string; workspaceTime: { workspace: () => string; pessoas: () => string; seguranca: () => string } | null } {
   return {
-    ...extrasDoDs(), aprovacoes: htmlAprovacoes, cofre: () => renderCofre(telaCofre.estado(), estado.agora || Date.now(), fusoLocal(), botsDoCofre()), mac: ajustesMac, permissoesSeuComputador, sobre: () => renderSobre(atualizacaoNaWeb.tela(), atualizacaoNaWeb.temPonte(), Date.now()),
-    // ADA-252: Workspace e Pessoas, só com a flag e fora do Pessoal.
-    workspaceTime: temSecoesDoWorkspace() ? { workspace: () => renderWorkspace(telaPessoas.estado()), pessoas: () => renderPessoas(telaPessoas.estado(), Date.now()) } : null,
+    ...extrasDoDs(), seuChrome: telaSeuChrome, aprovacoes: htmlAprovacoes, cofre: () => renderCofre(telaCofre.estado(), estado.agora || Date.now(), fusoLocal(), botsDoCofre()), mac: ajustesMac, permissoesSeuComputador, sobre: () => renderSobre(atualizacaoNaWeb.tela(), atualizacaoNaWeb.temPonte(), Date.now()),
+    // ADA-252 / ADA-319: Workspace, Pessoas e Segurança, só com a flag e fora do Pessoal.
+    workspaceTime: temSecoesDoWorkspace() ? { workspace: () => renderWorkspace(telaPessoas.estado()), pessoas: () => renderPessoas(telaPessoas.estado(), Date.now()), seguranca: () => renderSeguranca(telaPessoas.estado(), estado.marketplace) } : null,
   };
 }
 /** ADR-167: o termo da busca das Configurações; fechar as Configurações ou escolher um achado o limpa. */
@@ -574,11 +579,22 @@ const recargaPorVersaoNova = criarRecargaPorVersaoNova({
   recarregar: () => window.location.reload(),
   agora: () => Date.now(),
 });
-let marketplaceDepoisDaRecarga = lerDepoisDaRecarga(sessaoDaAba, Date.now());
+let depoisDaRecarga = lerDepoisDaRecarga(sessaoDaAba, Date.now());
+// XUM-86 (10/12/2026, visto na MIL-37): a prévia de PDF/CSV/markdown de uma tela de antes do deploy recarrega pelo mesmo caminho e reabre
+// sozinha; sem versão nova, o "Não dá para pré-visualizar" com Baixar, como antes.
+aoFalharImportDaPrevia((e, anexo) => {
+  const t = estado.tela;
+  return recargaPorVersaoNova(e, { tipo: "previa", anexo, ...(t.tipo === "conversa" ? { conversa: { conversaId: t.conversaId, agenteId: t.agenteId } } : {}) });
+});
 // XUM-9 (follow-up): a tela ao vivo (noVNC) que não baixou depois de um deploy recarrega pelo mesmo caminho; sem versão
 // nova, a tela cheia segue tentando e mostrando o plano B, como antes.
 aoFalharImportDoVivo((e) => { void recargaPorVersaoNova(e).catch(() => undefined); });
 /** A falha do `import()` de uma tela: recarrega se o servidor tem versão nova; senão, o erro de sempre. */
+/** NOD-327 / ADR-179 (item 4): a prévia de CSV/PDF pelo Dialog do Base UI; sem o módulo, a sobreposição nativa. */
+function abrirPrevia(el: HTMLElement): void {
+  if (moduloDosDialogos) moduloDosDialogos.abrirPreviaNoReact(document, el);
+  else abrirPreviaArquivo(el);
+}
 function falhaAoBaixarTela(e: unknown, depois?: DepoisDaRecarga): void {
   void recargaPorVersaoNova(e, depois).then((recarregou) => { if (!recarregou) mostrarErro(e); }, () => mostrarErro(e));
 }
@@ -1572,6 +1588,8 @@ const quadroNaTela = criarQuadroNaTela(document, {
     hora: horaDaFala,
     // 2026-11-10: o SSE mudo (um proxy que segura o stream) faz o quadro reler sozinho.
     ultimoDadoAoVivo: () => live?.ultimoDado() ?? 0,
+    // XUM-79: o card da tarefa cujo trabalho espera um provedor no limite diz qual e quando volta.
+    esperasDoProvedor: () => new Map((estado.trabalhos?.trabalhos ?? []).flatMap((t) => (t.tarefaId && t.esperaDoProvedor ? [[t.tarefaId, { espera: t.esperaDoProvedor, trabalhoId: t.id }] as const] : []))),
     // Os bots da pessoa: quem recebe a passagem de uma coluna (ADR-142) e quem pode ser o Responsável da tarefa aberta
     // (NOD-416). O código da tarefa aberta vai para a URL.
     agentes: () => responsaveisDaTarefa(estado.frota?.agentes ?? [], estado.sessao?.pessoaId),
@@ -1985,6 +2003,22 @@ const telaOnboarding = criarTelaOnboarding({
   // ADR-174: o onboarding em 10 passos cria o bot com cor e forma (o mesmo preparo do "Criar novo bot").
   criarBot: () => depsCriarBot(),
   email: () => quemEsta()?.email ?? null,
+  // ADR-208: a linha "Seu Chrome" do passo dos apps (só num Chrome, e com o recurso ligado no servidor).
+  seuChrome: {
+    ler: async () => {
+      if (!api) return null;
+      const dados = await api.seuChrome().catch(() => null);
+      if (!dados || dados.extensaoId === "") return null;
+      const r = await perguntarExtensao(dados.extensaoId);
+      if (r.extensao === "sem_chrome") return null;
+      return { loja: dados.loja, fase: r.esteConectado && dados.chromes.length > 0 ? "conectado" : r.extensao === "instalada" ? "conectar" : "instalar" };
+    },
+    conectar: async () => {
+      if (!api) return false;
+      const dados = await api.seuChrome();
+      return entregarCodigo(dados.extensaoId, (await api.parearSeuChrome()).codigo);
+    },
+  },
   dados: () => estado.onboarding,
   aberto: () => estado.onboardingAberto,
   hidratar: (o) => dispatch({ tipo: "hidratar-onboarding", onboarding: o }),
@@ -3216,6 +3250,7 @@ async function buscar(q: Invalidacao): Promise<Acao | null> {
   if (q === "chaves") return { tipo: "hidratar-chaves", chaves: (await api.chaves()).chaves };
   // ADR-197: servidor sem a rota (404, versão anterior) = sem aparelho e sem apps.
   if (q === "seu-computador") return { tipo: "hidratar-seu-computador", dados: await api.seuComputador().catch((e: unknown) => { if (e instanceof ErroApi && e.status === 404) return { aparelho: null, apps: [] }; throw e; }) };
+  if (q === "seu-chrome") return lerSeuChrome();
   if (q === "mcp-tokens") return { tipo: "hidratar-mcp-tokens", tokens: await api.mcpTokens() };
   // ADR-090: servidor sem a rota (404, versão anterior) fica sem máquinas; nenhum erro sobe.
   if (q === "maquinas") {
@@ -3509,6 +3544,7 @@ function relevante(q: Invalidacao): boolean {
   if (q === "conectores") return t.tipo === "conectores" || t.tipo === "conversa" || t.tipo === "sala" || modalDoMarketplace !== null;
   if (q === "chaves") return secao === "maquinas";
   if (q === "seu-computador") return secao === "maquinas";
+  if (q === "seu-chrome") return secao === "maquinas";
   if (q.startsWith("seu-computador:")) return (t.tipo === "conversa" && t.agenteId === q.slice(15)) || navegadorNaTela.lugarAtivo(q.slice(15)) !== null;
   if (q === "mcp-tokens") return secao === "geral";
   if (q === "maquinas") return secao === "maquinas" || secao === "agentes" || secao === "conexao" || t.tipo === "conversa" || t.tipo === "trabalho";
@@ -3705,7 +3741,7 @@ function renderSidebar(estado: Estado): string {
     const extraAria = `${foraDoAr ? ", computador fora do ar" : ""}${!foraDoAr && paradas.has(a.id) ? ", rotina parada" : ""}${rotuloDoSinal(chip)}`;
     const nomeCompleto = a.titulo ? `${a.nome} · ${a.titulo}` : a.nome;
     const selecionado = selecaoBots.has(a.id);
-    return `<div class="bot-row${escondida ? " escondida" : ""}${selecionado ? " selecionado" : ""}" data-bot-contexto="${esc(a.id)}"${selecionado ? ' aria-selected="true"' : ""}${arrastavel(a)}${estadoBarra ? ` data-estado-barra="${estadoBarra}"` : ""} data-busca="${esc(`${a.nome} ${a.titulo}`.toLowerCase())}"${espera ? " data-aguardando" : ""}><button class="row"${atual(a.conversaId)} data-act="abrir-conversa" data-conversa="${esc(a.conversaId)}" data-agente="${esc(a.id)}"${dadoPendente(a)} data-busca="${esc(`${a.nome} ${a.titulo}`.toLowerCase())}" data-etiqueta="${esc(nomeCompleto)}" aria-label="${bv?.rotulo ? esc(bv.rotulo) : `Abrir conversa com ${esc(a.nome)}${emLigacao ? " (em ligação)" : ""}${rotuloAviso}${esc(extraAria)}`}${selecionado ? ", selecionado" : ""}"${semTitle ? "" : ` title="${esc(nomeCompleto)}"`}>${iconeAgente(a, "", estadoVisual, `${motorDaBarra(a.id)}${aviso ? ` data-aviso="${aviso}"` : ""}`)}<span class="txt"><span class="nome-linha"><b>${esc(a.nome)}</b>${chip}</span>${subtitulo}</span>${espera ? '<i class="ponto-aguardando" aria-hidden="true"></i>' : ""}</button><button type="button" class="bot-mais" data-act="menu-agente" data-id="${esc(a.id)}" aria-label="Ações de ${esc(a.nome)}" aria-haspopup="menu">⋯</button></div>`;
+    return `<div class="bot-row${escondida ? " escondida" : ""}${selecionado ? " selecionado" : ""}" data-bot-contexto="${esc(a.id)}"${selecionado ? ' aria-selected="true"' : ""}${arrastavel(a)}${estadoBarra ? ` data-estado-barra="${estadoBarra}"` : ""} data-busca="${esc(`${a.nome} ${a.titulo}`.toLowerCase())}"${espera ? " data-aguardando" : ""}><button class="row"${atual(a.conversaId)} data-act="abrir-conversa" data-conversa="${esc(a.conversaId)}" data-agente="${esc(a.id)}"${dadoPendente(a)} data-busca="${esc(`${a.nome} ${a.titulo}`.toLowerCase())}" data-etiqueta="${esc(nomeCompleto)}" aria-label="${bv?.rotulo ? esc(bv.rotulo) : `Abrir conversa com ${esc(a.nome)}${emLigacao ? " (em ligação)" : ""}${rotuloAviso}${esc(extraAria)}`}${selecionado ? ", selecionado" : ""}"${semTitle ? "" : ` title="${esc(nomeCompleto)}"`}>${iconeAgente(a, "", estadoVisual, `${motorDaBarra(a.id)}${aviso ? ` data-aviso="${aviso}"` : ""}`)}<span class="txt"><span class="nome-linha"><b>${esc(a.nome)}</b>${chip}</span>${subtitulo}</span>${espera ? '<i class="ponto-aguardando" aria-hidden="true"></i>' : ""}</button>${relogioNaBarra(estado, a)}<button type="button" class="bot-mais" data-act="menu-agente" data-id="${esc(a.id)}" aria-label="Ações de ${esc(a.nome)}" aria-haspopup="menu">⋯</button></div>`;
   };
   /**
    * NOD-379 (protótipo v3): a linha de mensageiro — mascote de 48, nome e título, a hora à direita e a prévia embaixo. Quando
@@ -3754,7 +3790,7 @@ function renderSidebar(estado: Estado): string {
     const nomeCompleto = a.titulo ? `${a.nome} · ${a.titulo}` : a.nome;
     // COP-12 (spec da barra): no computador a legenda do fixado é "Nome · título" numa linha, com reticências; o celular segue só com o nome.
     const legenda = ehCelular ? a.nome : nomeCompleto;
-    return `<div class="fixado${emLigacao ? " em-ligacao" : ""}${alem}" data-bot-contexto="${esc(a.id)}"${arrastavel(a)}${estadoBarra ? ` data-estado-barra="${estadoBarra}"` : ""} data-busca="${esc(`${a.nome} ${a.titulo}`.toLowerCase())}"><button class="fixado-bt"${atual(a.conversaId)} data-act="abrir-conversa" data-conversa="${esc(a.conversaId)}" data-agente="${esc(a.id)}"${dadoPendente(a)} data-etiqueta="${esc(nomeCompleto)}" aria-label="Abrir conversa com ${esc(a.nome)}${rotulo}${esc(extraAria)}"${semTitle ? "" : ` title="${esc(nomeCompleto)}"`}>${iconeAgente(a, "lg", novo ? mascote : mascoteComAviso(mascote, aviso), `${motorDaBarra(a.id)}${aviso && !novo ? ` data-aviso="${aviso}"` : ""}`)}${sinalGrade}<b>${esc(legenda)}</b>${emLigacao ? `<i class="chip chip-em-ligacao">${ICONE_LIGACAO.fone(11)}Em ligação</i>` : sinalDoBot(estado, a) || (a.titulo ? `<i class="chip">${esc(a.titulo)}</i>` : "")}</button><button type="button" class="bot-mais bot-mais-fixado" data-act="menu-agente" data-id="${esc(a.id)}" aria-label="Ações de ${esc(a.nome)}" aria-haspopup="menu">⋯</button></div>`;
+    return `<div class="fixado${emLigacao ? " em-ligacao" : ""}${alem}" data-bot-contexto="${esc(a.id)}"${arrastavel(a)}${estadoBarra ? ` data-estado-barra="${estadoBarra}"` : ""} data-busca="${esc(`${a.nome} ${a.titulo}`.toLowerCase())}"><button class="fixado-bt"${atual(a.conversaId)} data-act="abrir-conversa" data-conversa="${esc(a.conversaId)}" data-agente="${esc(a.id)}"${dadoPendente(a)} data-etiqueta="${esc(nomeCompleto)}" aria-label="Abrir conversa com ${esc(a.nome)}${rotulo}${esc(extraAria)}"${semTitle ? "" : ` title="${esc(nomeCompleto)}"`}>${iconeAgente(a, "lg", novo ? mascote : mascoteComAviso(mascote, aviso), `${motorDaBarra(a.id)}${aviso && !novo ? ` data-aviso="${aviso}"` : ""}`)}${sinalGrade}<b>${esc(legenda)}</b>${emLigacao ? `<i class="chip chip-em-ligacao">${ICONE_LIGACAO.fone(11)}Em ligação</i>` : sinalDoBot(estado, a) || (a.titulo ? `<i class="chip">${esc(a.titulo)}</i>` : "")}</button>${relogioNaBarra(estado, a)}<button type="button" class="bot-mais bot-mais-fixado" data-act="menu-agente" data-id="${esc(a.id)}" aria-label="Ações de ${esc(a.nome)}" aria-haspopup="menu">⋯</button></div>`;
   };
   // definido em 2026-10-07 (ADR-081): o Nod nunca entra numa seção. Fixado, é o primeiro da grade; desafixado (discreto),
   // vira o botão com o logo e o nome na barra de cima, à esquerda da lupa (canvas "Nod — bot fixo", Alt E).
@@ -5151,9 +5187,20 @@ function render(): void {
   // muda de objeto quando algo que ele mostra mudou (web/react/marketplace/real.ts).
   apiDoMarketplace?.avisar();
   // XUM-9: a página recarregou porque o modal do Marketplace era de um deploy anterior; ele abre agora, na versão nova.
-  if (marketplaceDepoisDaRecarga && estado.sessao && estado.frota && !celular.ativo()) {
-    const { inicial, conversa } = marketplaceDepoisDaRecarga;
-    marketplaceDepoisDaRecarga = null;
+  // XUM-86: a página recarregou porque o pedaço da prévia era de um deploy anterior; a prévia abre agora, na versão nova.
+  if (depoisDaRecarga?.tipo === "previa" && estado.sessao && estado.frota) {
+    const { anexo, conversa } = depoisDaRecarga;
+    depoisDaRecarga = null;
+    queueMicrotask(() => {
+      // Volta à conversa de antes (a recarga abre outra), se o bot ainda está na frota; a prévia abre por cima.
+      const naFrota = conversa && estado.frota?.agentes.some((a) => a.id === conversa.agenteId && a.conversaId === conversa.conversaId);
+      if (naFrota && !(estado.tela.tipo === "conversa" && estado.tela.conversaId === conversa.conversaId)) navegar({ tipo: "conversa", ...conversa });
+      abrirPrevia(cardDaPreviaDepoisDaRecarga(document, anexo));
+    });
+  }
+  if (depoisDaRecarga?.tipo === "marketplace" && estado.sessao && estado.frota && !celular.ativo()) {
+    const { inicial, conversa } = depoisDaRecarga;
+    depoisDaRecarga = null;
     queueMicrotask(() => {
       // Volta à conversa de antes (a recarga abre outra), se o bot ainda está na frota.
       const naFrota = conversa && estado.frota?.agentes.some((a) => a.id === conversa.agenteId && a.conversaId === conversa.conversaId);
@@ -7537,6 +7584,37 @@ async function carregarPermissoesSeuComputador(): Promise<void> {
   permissoesSeuComputador = p;
   if (mudou) render();
 }
+/**
+ * ADR-208: a extensão do nod neste navegador e o código de pareamento em curso (Configurações › Computadores › Seu
+ * Chrome). Fora do reducer: é deste navegador, e não do servidor.
+ */
+let telaSeuChrome: TelaSeuChrome = TELA_SEU_CHROME_INICIAL;
+let relogioDoPareamento: ReturnType<typeof setTimeout> | null = null;
+function mudarTelaSeuChrome(m: Partial<TelaSeuChrome>): void {
+  telaSeuChrome = { ...telaSeuChrome, ...m };
+  render();
+}
+async function verificarExtensaoDoChrome(): Promise<void> {
+  const id = estado.seuChrome?.extensaoId;
+  if (!id) return;
+  const r = await perguntarExtensao(id);
+  if (r.extensao !== telaSeuChrome.extensao || r.esteConectado !== telaSeuChrome.esteConectado) mudarTelaSeuChrome(r);
+}
+/** O código vale dois minutos: some sozinho da tela, e some antes se o Chrome conectou. */
+function guardarPareamentoDoChrome(pareamento: TelaSeuChrome["pareamento"], entregue: boolean): void {
+  if (relogioDoPareamento) clearTimeout(relogioDoPareamento);
+  relogioDoPareamento = pareamento ? setTimeout(() => { relogioDoPareamento = null; if (telaSeuChrome.pareamento) mudarTelaSeuChrome({ pareamento: null, entregue: false }); }, Math.max(0, pareamento.expiraEm - Date.now())) : null;
+  mudarTelaSeuChrome({ pareamento, entregue, erro: null });
+}
+async function lerSeuChrome(): Promise<Acao> {
+  const antes = estado.seuChrome?.chromes.length ?? 0;
+  // Servidor sem a rota (404, versão anterior ou recurso desligado) = o bloco nem aparece.
+  const dados = await api!.seuChrome().catch((e: unknown) => { if (e instanceof ErroApi && e.status === 404) return null; throw e; });
+  if (!dados) return { tipo: "hidratar-seu-chrome", dados: { chromes: [], extensaoId: "", loja: "" } };
+  if (dados.chromes.length > antes && telaSeuChrome.pareamento) guardarPareamentoDoChrome(null, false);
+  queueMicrotask(() => { void verificarExtensaoDoChrome(); });
+  return { tipo: "hidratar-seu-chrome", dados };
+}
 /** ADR-173: os ajustes do Mac (Configurações › Máquinas); null fora do app do Mac. */
 let ajustesMac: AjustesMac | null = null;
 async function carregarAjustesMac(): Promise<void> {
@@ -9519,7 +9597,7 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
   // NOD-56: a captura da tela do bot ao fim do turno, ampliada sobre a conversa.
   // NOD-327: o card de CSV/PDF abre a prévia num modal claro sobre a conversa.
   // ADR-179 (item 4): pelo Dialog do Base UI; sem o módulo, a sobreposição nativa.
-  "previa-arquivo": (el) => { if (moduloDosDialogos) moduloDosDialogos.abrirPreviaNoReact(document, el); else abrirPreviaArquivo(el); },
+  "previa-arquivo": (el) => abrirPrevia(el),
   // NOD-96 (v2): Abrir leva à tela cheia em Assistindo (no pedido de ajuda, já no controle). Sem v2, o diálogo de antes.
   // ADA-13: o card do canvas no chat abre a página Canvas do bot, já nesse canvas.
   "abrir-canvas": (el) => {
@@ -10210,6 +10288,23 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
     const r = await api!.tirarDoSeuComputador({});
     dispatch({ tipo: "hidratar-seu-computador", dados: { aparelho: r.aparelho, apps: r.apps } });
   }),
+  // ADR-208: Configurações › Seu Chrome — conectar (o código que a extensão confirma), ligar/desligar e desconectar.
+  "chrome-conectar": () => agir(async () => {
+    const id = estado.seuChrome?.extensaoId ?? "";
+    const pareamento = await api!.parearSeuChrome();
+    const entregue = id !== "" && telaSeuChrome.extensao !== "sem_chrome" ? await entregarCodigo(id, pareamento.codigo) : false;
+    guardarPareamentoDoChrome(pareamento, entregue);
+    if (entregue && telaSeuChrome.extensao !== "instalada") mudarTelaSeuChrome({ extensao: "instalada" });
+  }),
+  // O link abre a loja numa aba; ao voltar a esta janela a tela pergunta de novo se a extensão chegou.
+  "chrome-instalar": () => { window.addEventListener("focus", () => { void verificarExtensaoDoChrome(); }, { once: true }); },
+  "chrome-usar": (el) => agir(async () => {
+    dispatch({ tipo: "hidratar-seu-chrome", dados: await api!.usarSeuChrome(el.dataset.chrome ?? "", el.dataset.usar === "1") });
+  }),
+  "chrome-desconectar": (el) => agir(async () => {
+    dispatch({ tipo: "hidratar-seu-chrome", dados: await api!.desconectarSeuChrome(el.dataset.chrome ?? "") });
+    void verificarExtensaoDoChrome();
+  }),
   // ADR-197: o cartão "A {bot} quer usar seu Mac" — Permitir desta vez, Sempre no {app} (o `sempre` da decisão) ou Agora não.
   "sc-decidir": (el) => agir(async () => {
     const id = el.dataset.decisao ?? "";
@@ -10430,6 +10525,17 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
     // Descartada, a fala sai também do journal de envio (e os reenvios dela param).
     journal?.esquecer(el.dataset.id ?? "");
     dispatch({ tipo: "fala-pendente-sai", conversaId: el.dataset.conversa ?? "", idEnvio: el.dataset.id ?? "" });
+  },
+  // ADR-205: o cartão "o balanço fechou". O × tira da tela; "Abrir a Autonomia" também, e leva à tela cheia do período.
+  "dispensar-balanco": (el) => agir(async () => void (await api!.dispensarBalanco(el.dataset.id ?? ""), dispatch({ tipo: "invalidar", quais: ["sua-vez"] }))),
+  "abrir-balanco": (el) => {
+    const bot = botGerido(el.dataset.agente ?? "");
+    if (!bot) { dispatch({ tipo: "erro", erro: { codigo: "quadro_sem_bot", mensagem: "Esse bot não está mais na sua frota." } }); return; }
+    const id = el.dataset.id ?? "", em = Number(el.dataset.em);
+    void api?.dispensarBalanco(id).then(() => dispatch({ tipo: "invalidar", quais: ["sua-vez"] }), () => undefined);
+    navegar({ tipo: "conversa", conversaId: bot.conversaId, agenteId: bot.id });
+    quadroNaTela.abrirPagina("tarefas");
+    quadroNaTela.abrirAutonomia(el.dataset.quadro ?? "", Number.isFinite(em) ? em : null);
   },
   "dispensar-incidente": (el) => agir(async () => void (await api!.dispensarIncidente(el.dataset.id ?? ""), dispatch({ tipo: "invalidar", quais: ["sua-vez"] }))),
   // definido em 2026-09-24 (ADR-044): o grupo (app · nível) do painel sai inteiro, com um registro só.
@@ -10678,6 +10784,26 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
   "cl-nova-da-conta": (el) => contasDaPessoa.abrirNovaDaConta(el.dataset.id ?? ""),
   "cl-nova-retomar": (el) => { if (el.dataset.ia === "claude-cli" || el.dataset.ia === "codex-cli") contasDaPessoa.retomarNova(el.dataset.ia, el.dataset.apelido ?? ""); },
   "cl-pendentes": (el) => contasDaPessoa.pendentes(el.dataset.valor === "1"),
+  // XUM-78 (emenda da ADR-108): a fila que alterna IAs — agrupar por provedor (com Desfazer) ou manter (o aviso vira a
+  // linha sutil e não insiste mais; a escolha fica com a pessoa em `avisosFechados`).
+  // Paper J1-2 (D3, Regra E3): a confirmação e o Desfazer ficam na linha do aviso, sem toast, até sair da página.
+  "cl-fila-agrupar": () => {
+    const contas = estado.contasIa?.contas ?? [];
+    const antes = [...contas].sort((a, b) => a.posicao - b.posicao).map((c) => c.id);
+    const ids = agruparPorProvedor(contas);
+    const texto = ordemDasIasNaFila(ids.map((id, i) => ({ ...contas.find((c) => c.id === id)!, posicao: i + 1 })));
+    dispatch({ tipo: "contas-ui", mudanca: { agrupada: { antes, texto } } });
+    void contasDaPessoa.reordenar(ids);
+  },
+  "cl-fila-desfazer": () => {
+    const antes = estado.contasUi.agrupada?.antes;
+    dispatch({ tipo: "contas-ui", mudanca: { agrupada: null } });
+    if (antes) void contasDaPessoa.reordenar(antes);
+  },
+  "cl-fila-manter": () => {
+    dispatch({ tipo: "avisos-fechados", chaves: [CHAVE_FILA_ALTERNA] });
+    void api?.fecharAviso(CHAVE_FILA_ALTERNA).catch(() => undefined);
+  },
   "cl-gerenciar": (el) => { dispatch({ tipo: "contas-ui", mudanca: { maquinaMenu: null } }); abrirEspaco("conexao"); contasDaPessoa.filtro(el.dataset.maquina || null); },
   "cl-login-cancelar": (el) => contasDaPessoa.cancelarLogin(el.dataset.login ?? ""),
   "cl-login-fechar": (el) => contasDaPessoa.fecharLogin(el.dataset.login ?? ""),
@@ -10982,6 +11108,37 @@ const ACOES: Record<string, (el: HTMLElement) => Promise<void> | void> = {
     // QA do NOD-314: o 2º clique (os pendentes já iam para ela) diz que já foi, em vez de nada.
     avisarMotivoDaTask(r?.motivo);
     dispatch({ tipo: "invalidar", quais: ["trabalhos", `trabalho:${trabalhoId}` as Invalidacao] });
+  }),
+  // XUM-79: a task que espera um provedor no limite segue noutro, só desta vez (o bot não muda); relê a task e a lista.
+  "trabalho-seguir-outra-ia": (el) => agir(async () => {
+    const trabalhoId = el.dataset.id ?? "";
+    await api!.seguirTrabalhoComOutraIa(trabalhoId, el.dataset.ia ?? "");
+    dispatch({ tipo: "invalidar", quais: ["trabalhos", `trabalho:${trabalhoId}` as Invalidacao] });
+  }),
+  // XUM-79: o relógio do avatar (barra) e o selo da pílula da conversa abrem o popover do bot, embaixo de quem clicou.
+  "relogio-bot": (el) => {
+    const pop = document.getElementById(el.dataset.pop ?? "");
+    if (!pop || typeof pop.togglePopover !== "function") return;
+    const r = el.getBoundingClientRect();
+    pop.style.top = `${Math.round(r.bottom + 6)}px`;
+    pop.style.left = `${Math.round(Math.max(8, Math.min(r.left, window.innerWidth - 410)))}px`;
+    pop.togglePopover();
+  },
+  // XUM-79: o "Seguir com <IA> desta vez" do popover leva as tarefas do bot que esperam o provedor agora (uma a uma, a
+  // mesma ação da linha); o bot segue fixo.
+  "bot-seguir-outra-ia": (el) => agir(async () => {
+    const agenteId = el.dataset.agente ?? "";
+    const ids = tarefasEsperandoOProvedor(estado, agenteId).map((t) => t.id);
+    for (const id of ids) await api!.seguirTrabalhoComOutraIa(id, el.dataset.ia ?? "");
+    el.closest<HTMLElement>("[popover]")?.hidePopover?.();
+    dispatch({ tipo: "invalidar", quais: ["trabalhos", ...ids.map((id) => `trabalho:${id}` as Invalidacao)] });
+  }),
+  // XUM-79: "Pôr o bot no Automático" do aviso (linha da task e relógio do avatar): o mesmo PUT da IA do bot
+  // (bots.definir_inteligencia), já levando as tasks — quem clica no aviso quer que a espera acabe.
+  "bot-no-automatico": (el) => agir(async () => {
+    await api!.gravarInteligencia(el.dataset.agente ?? "", { modo: "auto", levarTasks: true, avisoDaCota: true });
+    el.closest<HTMLElement>("[popover]")?.hidePopover?.();
+    dispatch({ tipo: "invalidar", quais: ["frota", "gestao", "trabalhos"] });
   }),
   reabrir: (el) => agir(async () => void (await api!.reabrir(el.dataset.id ?? ""), dispatch({ tipo: "invalidar", quais: ["sua-vez"] }))),
   // revisto em 2026-10-18 (plano "pergunta com botões"): o × do cartão relê também a conversa (o fio diz "Deixada pra lá").
@@ -13328,7 +13485,7 @@ function abrirEspaco(pedido: PedidoSecao, lista = false): void {
   if (secao === "geral") void canalAvisos.reler();
   if (secao === "aprovacoes") telaAprovacoes.abrir();
   if (secao === "cofre") void telaCofre.abrir();
-  if ((secao === "workspace" || secao === "pessoas") && estado.espaco?.secao !== "workspace" && estado.espaco?.secao !== "pessoas") telaPessoas.abrir();
+  if ((secao === "workspace" || secao === "pessoas" || secao === "seguranca") && estado.espaco?.secao !== "workspace" && estado.espaco?.secao !== "pessoas" && estado.espaco?.secao !== "seguranca") telaPessoas.abrir();
   const jaAberto = !!estado.espaco;
   if (secao === "conta" && contas?.minhaConta) telaMinhaConta.abrir();
   else if (estado.espaco?.secao === "conta" && contas?.minhaConta) telaMinhaConta.fechar();

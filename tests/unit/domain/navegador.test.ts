@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FERRAMENTAS_NAVEGADOR, FERRAMENTAS_NAVEGADOR_CATALOGO, FERRAMENTAS_NAVEGADOR_DIRETAS } from "../../../src/contracts/ferramentas-navegador.ts";
 import type { VistaNavegador } from "../../../src/contracts/navegador-do-bot.ts";
-import { classificarAcao, classificarAlvo, decidirNoNavegador, lerLiberacoes, perguntaDaAcao, SEM_LIBERACOES, valorDoRotulo } from "../../../src/domain/navegador-aprovacao.ts";
+import { alvoMaisGrave, classificarAcao, classificarAlvo, decidirNoNavegador, teclaAciona, lerLiberacoes, perguntaDaAcao, SEM_LIBERACOES, valorDoRotulo } from "../../../src/domain/navegador-aprovacao.ts";
 import { buscarNoCatalogo, ehDoCatalogo } from "../../../src/domain/navegador-catalogo.ts";
 import { comandosDaEntrada, entradaDigita, lerEntradaNavegador, TEXTO_MAX_ENTRADA } from "../../../src/domain/navegador-entrada.ts";
 import { arquivoDosPassos, campoDoElemento, eventoDoClique, mensagemDoEnsinado, fraseDoPasso, gravar, hostDaUrl, MAX_PASSOS_GRAVACAO, nomeSugerido, novaGravacao, rotuloDaGravacao, type ElementoNaPagina } from "../../../src/domain/navegador-ensinar.ts";
@@ -50,11 +50,53 @@ describe("aprovação no ponto sem volta (quadro A)", () => {
     expect(classificarAlvo(null)).toBe("livre");
   });
 
+  it("XUM-82: assinar documento segue o modo (total passa); assinatura comercial com preço ou plano continua pagar", () => {
+    expect(classificarAlvo({ papel: "button", nome: "Assinar para aprovar", host: "app.assina.exemplo.com" })).toBe("enviar");
+    expect(classificarAlvo(botao("Assinar"))).toBe("enviar");
+    expect(classificarAlvo(botao("Assinar documento"))).toBe("enviar");
+    expect(classificarAlvo(botao("Assine aqui"))).toBe("enviar");
+    expect(classificarAlvo(botao("Assinar por R$ 29,90/mês"))).toBe("pagar");
+    expect(classificarAlvo(botao("Assinar plano Pro"))).toBe("pagar");
+    expect(classificarAlvo(botao("Subscribe"))).toBe("pagar");
+    expect(classificarAlvo(botao("Cancelar assinatura"))).toBe("apagar");
+    const base = { host: "app.assina.exemplo.com", rotulo: "Assinar para aprovar", destino: null, liberacoes: SEM_LIBERACOES, revisorLigado: false };
+    const classe = classificarAcao({ ferramenta: "navegador_clicar", alvo: { papel: "button", nome: "Assinar para aprovar", host: "app.assina.exemplo.com" } });
+    expect(decidirNoNavegador({ ...base, modo: "total", classe })).toEqual({ tipo: "passa", motivo: "modo" });
+    expect(decidirNoNavegador({ ...base, modo: "manual", classe }).tipo).toBe("pede");
+  });
+
+  it("revisão do XUM-82: \"Sign in\", \"Sign out\" e \"Sign up\" são entrar/sair da conta, não assinar documento", () => {
+    for (const nome of ["Sign in", "Sign in with Google", "Sign-in", "Sign out", "Sign up", "Sign on", "Signin"]) expect(classificarAlvo(botao(nome))).toBe("livre");
+    expect(classificarAlvo(botao("Sign"))).toBe("enviar");
+    expect(classificarAlvo(botao("Sign document"))).toBe("enviar");
+    expect(classificarAlvo(botao("Sign up for $9.99/month"))).toBe("pagar");
+    expect(classificarAlvo(botao("Sign in and pay"))).toBe("pagar");
+    const base = { host: "app.exemplo.com", rotulo: "Sign in with Google", destino: null, liberacoes: SEM_LIBERACOES, revisorLigado: false };
+    const classe = classificarAcao({ ferramenta: "navegador_clicar", alvo: botao("Sign in with Google") });
+    expect(decidirNoNavegador({ ...base, modo: "manual", classe }).tipo).toBe("passa");
+  });
+
   it("só clicar e Enter disparam; preencher e rolar nunca", () => {
     expect(classificarAcao({ ferramenta: "navegador_clicar", alvo: botao("Comprar") })).toBe("pagar");
     expect(classificarAcao({ ferramenta: "navegador_tecla", alvo: botao("Enviar"), tecla: "Enter" })).toBe("enviar");
     expect(classificarAcao({ ferramenta: "navegador_tecla", alvo: botao("Enviar"), tecla: "Tab" })).toBe("livre");
     expect(classificarAcao({ ferramenta: "navegador_preencher", alvo: botao("Pagar") })).toBe("livre");
+  });
+
+  it("XUM-57: pixel e baixar classificam pelo alvo como o clique; o opaco é o pior caso; o mais grave decide", () => {
+    expect(classificarAcao({ ferramenta: "navegador_pixel", alvo: botao("Comprar") })).toBe("pagar");
+    expect(classificarAcao({ ferramenta: "navegador_pixel", alvo: null })).toBe("livre");
+    expect(classificarAcao({ ferramenta: "navegador_baixar", alvo: botao("Excluir arquivo") })).toBe("apagar");
+    expect(classificarAlvo({ papel: "button", nome: "Clicar numa área", host: "x", opaco: true })).toBe("pagar");
+    expect(alvoMaisGrave([botao("Ver mais"), botao("Enviar"), botao("Excluir"), botao("Salvar")])?.nome).toBe("Excluir");
+    expect(alvoMaisGrave([botao("Ver mais"), botao("Salvar")])?.nome).toBe("Ver mais");
+    expect(alvoMaisGrave([])).toBeNull();
+  });
+
+  it("XUM-57: Enter e espaço com modificador acionam o focado; outras teclas não", () => {
+    for (const t of ["Enter", "enter", "Control+Enter", "Meta+Enter", "Shift+Enter", "Ctrl+Alt+Enter", "NumpadEnter", "Space", " "]) expect(teclaAciona(t), t).toBe(true);
+    for (const t of ["Tab", "Control+a", "Escape", "Enterprise", "ArrowDown"]) expect(teclaAciona(t), t).toBe(false);
+    expect(classificarAcao({ ferramenta: "navegador_tecla", alvo: botao("Enviar"), tecla: "Control+Enter" })).toBe("enviar");
   });
 
   it("lê o valor do rótulo em centavos", () => {

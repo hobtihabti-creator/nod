@@ -2,7 +2,7 @@
 
 <!-- Gerado por `npm run paridade` a partir de src/domain/acoes/ (NOD-391, ADR-135). Não edite à mão: a catraca (tests/conformidade/paridade.test.ts) compara. -->
 
-Ações de pessoa que mudam algo: **269**, mais 3 só de leitura. No chat: **90 vivas**, 9 parciais, 117 faltando e 56 que nunca vão para o chat. Piso de vivas: 90.
+Ações de pessoa que mudam algo: **282**, mais 3 só de leitura. No chat: **99 vivas**, 9 parciais, 120 faltando e 57 que nunca vão para o chat. Piso de vivas: 99.
 
 Estados: **vivo** = o chat faz pelo mesmo executor da tela, com teste de contrato; **parcial** = o chat faz, mas diverge ou falta parâmetro; **falta** = a onda dona ainda vai ligar; **nunca** = exceção escrita.
 
@@ -95,7 +95,7 @@ Estados: **vivo** = o chat faz pelo mesmo executor da tela, com teste de contrat
 | `contas_ia.entrar` | Entrar numa IA numa máquina | muda | falta (NOD-400) | `POST ^\/maquinas\/(?<id>[^/]+)\/logins$` |
 | `contas_ia.codigo_do_login` | Mandar o código do login da IA | pessoa_confirma | falta (NOD-400) | `POST ^\/maquinas\/(?<id>[^/]+)\/logins\/(?<login>[^/]+)\/codigo$` |
 | `contas_ia.cancelar_login` | Cancelar o login da IA | muda | falta (NOD-400) | `POST ^\/maquinas\/(?<id>[^/]+)\/logins\/(?<login>[^/]+)\/cancelar$` |
-| `contas_ia.responder_com_outra_ia` | Responder com a outra IA desta vez | muda | nunca: a IA da conversa parou: o caminho é o botão do cartão ou o seletor de IA do campo | `POST ^\/conversas\/(?<id>[^/]+)\/responder-com-outra-ia$` |
+| `contas_ia.responder_com_outra_ia` | Responder ou seguir com a outra IA desta vez | muda | nunca: a IA do bot parou: o caminho é o botão do cartão ou da tarefa, ou o seletor de IA do campo | `POST ^\/conversas\/(?<id>[^/]+)\/responder-com-outra-ia$`<br>`POST ^\/trabalhos\/(?<id>[^/]+)\/seguir-com-outra-ia$` |
 | `contas_ia.reinstalar_e_tentar` | Reinstalar a IA e tentar de novo | muda | nunca: a IA não abriu na máquina: o caminho é o botão do cartão, ou Provedores de IA › Atualizar | `POST ^\/conversas\/(?<id>[^/]+)\/reinstalar-e-tentar$` |
 | `contas_ia.trocar_executor` | Trocar a IA deste Mac (modo local) | muda | falta (NOD-400) | `POST ^\/executor$` |
 
@@ -174,6 +174,14 @@ Estados: **vivo** = o chat faz pelo mesmo executor da tela, com teste de contrat
 | --- | --- | --- | --- | --- |
 | `seu_computador.tirar_app` | Tirar um app (ou todos) do que um bot pode usar no Mac ou PC da pessoa | muda | falta (NOD-396) | `POST ^\/seu-computador\/tirar$` |
 
+## seu_chrome
+
+| Ação | O que faz | Risco | No chat | Rotas |
+| --- | --- | --- | --- | --- |
+| `seu_chrome.conectar` | Pedir o código para conectar o Chrome da pessoa pela extensão do nod | muda | falta (NOD-396) | `POST ^\/seu-chrome\/pareamento$` |
+| `seu_chrome.usar` | Ligar ou desligar o uso de um Chrome conectado pelos bots | muda | falta (NOD-396) | `POST ^\/seu-chrome\/(?<id>[^/]+)\/usar$` |
+| `seu_chrome.desconectar` | Desconectar um Chrome da pessoa | muda | falta (NOD-396) | `POST ^\/seu-chrome\/(?<id>[^/]+)\/desconectar$` |
+
 ## conversas
 
 | Ação | O que faz | Risco | No chat | Rotas |
@@ -213,6 +221,12 @@ Estados: **vivo** = o chat faz pelo mesmo executor da tela, com teste de contrat
 | `turnos.retomar_decisao` | Retomar o turno de uma decisão | muda | falta (NOD-397) | `POST ^\/decisoes\/(?<id>[^/]+)\/retomar$` |
 | `turnos.cancelar` | Cancelar um turno | muda | falta (NOD-397) | `POST ^\/turnos\/(?<id>[^/]+)\/cancelar$` |
 | `turnos.retomar` | Retomar um turno interrompido | muda | falta (NOD-397) | `POST ^\/turnos\/(?<id>[^/]+)\/retomar$` |
+
+## autonomia
+
+| Ação | O que faz | Risco | No chat | Rotas |
+| --- | --- | --- | --- | --- |
+| `autonomia.dispensar_balanco` | Tirar da tela o balanço de Autonomia que fechou | muda | nunca: estado da própria tela, sem efeito para os bots | `POST ^\/autonomia\/balancos\/(?<id>[^/]+)\/dispensar$` |
 
 ## incidentes
 
@@ -360,6 +374,11 @@ Estados: **vivo** = o chat faz pelo mesmo executor da tela, com teste de contrat
 | `quadro.remover_label` | Remover uma label do quadro (sai de todas as tarefas) | muda | vivo (`gerir_quadro`) | `DELETE ^\/agentes\/(?<id>[^/]+)\/quadro\/labels\/(?<lid>[^/]+)$` |
 | `quadro.editar_comentario` | Editar o próprio comentário numa tarefa (com refazer: cancela o run que ele abriu e reaciona com o texto novo) | muda | vivo (`gerir_quadro`) | `PATCH ^\/agentes\/(?<id>[^/]+)\/quadro\/tarefas\/(?<tid>[^/]+)\/comentarios\/(?<cid>[^/]+)$` |
 | `quadro.apagar_comentario` | Apagar o próprio comentário numa tarefa (as respostas da thread ficam) | muda | vivo (`gerir_quadro`) | `DELETE ^\/agentes\/(?<id>[^/]+)\/quadro\/tarefas\/(?<tid>[^/]+)\/comentarios\/(?<cid>[^/]+)$` |
+| `quadro.resolver_conversa` | Dar uma conversa (thread) da tarefa como resolvida, ou reabri-la | muda | vivo (`gerir_quadro`) | `POST ^\/agentes\/(?<id>[^/]+)\/quadro\/tarefas\/(?<tid>[^/]+)\/comentarios\/(?<cid>[^/]+)\/resolvida$` |
+| `quadro.seguir_tarefa` | Seguir uma tarefa (tudo, só o importante) ou deixar de seguir | muda | vivo (`gerir_quadro`) | `POST ^\/agentes\/(?<id>[^/]+)\/quadro\/tarefas\/(?<tid>[^/]+)\/seguir$` |
+| `quadro.despertar` | Criar um despertador na tarefa (uma condição, um horário, ou a cada N minutos até uma hora) | muda | vivo (`gerir_quadro`) | `POST ^\/agentes\/(?<id>[^/]+)\/quadro\/tarefas\/(?<tid>[^/]+)\/despertadores$` |
+| `quadro.parar_despertador` | Parar (apagar) um despertador da tarefa | muda | vivo (`gerir_quadro`) | `DELETE ^\/agentes\/(?<id>[^/]+)\/quadro\/tarefas\/(?<tid>[^/]+)\/despertadores\/(?<did>[^/]+)$` |
+| `quadro.retomar_despertador` | Retomar um despertador pausado (disparou demais) | muda | vivo (`gerir_quadro`) | `POST ^\/agentes\/(?<id>[^/]+)\/quadro\/tarefas\/(?<tid>[^/]+)\/despertadores\/(?<did>[^/]+)\/retomar$` |
 
 ## paginas
 
@@ -462,12 +481,16 @@ Estados: **vivo** = o chat faz pelo mesmo executor da tela, com teste de contrat
 | `workspace.passar_posse` | Passar ou assumir a posse do workspace | pessoa_confirma | falta (NOD-395) | `POST ^\/workspace\/membros\/(?<pid>[^/]+)\/posse$` |
 | `workspace.remover_membro` | Remover alguém do workspace | arriscada | falta (NOD-395) | `POST ^\/workspace\/membros\/(?<pid>[^/]+)\/remover$` |
 | `workspace.dominio` | Ligar ou desligar a entrada pelo domínio da empresa | arriscada | falta (NOD-395) | `POST ^\/workspace\/dominio$` |
+| `workspace.seguranca` | Definir políticas de segurança e apps permitidos no workspace | muda | vivo (`gerir_workspace`) | `PUT ^\/workspace\/seguranca$` |
+| `workspace.dominios` | Definir domínios de e-mail permitidos no workspace | muda | vivo (`gerir_workspace`) | `PUT ^\/workspace\/seguranca\/dominios$` |
+| `workspace.aprovar_pedido_link` | Aprovar pedido pendente de entrada por link | muda | vivo (`gerir_workspace`) | `POST ^\/workspace\/link\/pedidos\/(?<id>[^/]+)\/aprovar$` |
+| `workspace.recusar_pedido_link` | Recusar pedido pendente de entrada por link | muda | vivo (`gerir_workspace`) | `POST ^\/workspace\/link\/pedidos\/(?<id>[^/]+)\/recusar$` |
 
 ## O que cada onda leva
 
 - **NOD-393** (Onda 1: bots e rotinas): `bots.definir_inteligencia`, `bots.cobrar_colega`, `memoria.criar`, `memoria.editar`, `memoria.apagar`, `memoria.revisar_diario`, `memoria.desfazer_diario`, `rotinas.mudar_ritmo`, `rotinas.gerar_endereco`, `rotinas.enviar_teste`
 - **NOD-394** (Onda 2: apps e acessos): `acessos.conceder`, `acessos.liberar`, `acessos.dispensar`, `acessos.revogar`, `apps.criar`, `apps.sondar`, `apps.habilitar`, `apps.desabilitar`, `apps.conectar`, `apps.verificar`, `apps.renomear_conta`, `apps.remover_conta`, `canvas.instalar`, `canvas.desinstalar`, `canvas.dar_acesso`, `slack.mudar_acesso`, `slack.mudar_modo`, `slack.liberar_pessoa`, `slack.remover`
 - **NOD-395** (Onda 3: conta e segurança): `cofre.apagar_login`, `cofre.mudar_acesso`, `cofre.remover_chave`, `conta.sair_das_outras`, `conta.editar_perfil`, `conta.trocar_email`, `conta.remover_google`, `conta.exportar`, `conta.excluir`, `mcp.revogar_token`, `workspace.trocar`, `workspace.criar`, `workspace.entrar`, `workspace.recusar_convite`, `workspace.sair`, `workspace.excluir`, `workspace.passar_posse`, `workspace.remover_membro`, `workspace.dominio`
-- **NOD-396** (Onda 4: máquinas e computadores): `maquinas.revogar_chave`, `maquinas.convidar`, `maquinas.editar`, `maquinas.desconectar`, `maquinas.atualizar_ia`, `maquinas.escolher_do_bot`, `maquinas.definir_bots`, `maquinas.rodar_desta_vez`, `maquinas.instalar_ssh`, `maquinas.confiar_ssh`, `maquinas.cancelar_ssh`, `nuvem.criar_maquina`, `nuvem.excluir_maquina`, `nuvem.dormir`, `nuvem.acordar`, `nuvem.dormir_apos`, `computador.operar`, `computador.trocar_lugar`, `computador.operar_do_bot`, `navegador.operar`, `navegador.apagar_tarefa`, `seu_computador.tirar_app`
+- **NOD-396** (Onda 4: máquinas e computadores): `maquinas.revogar_chave`, `maquinas.convidar`, `maquinas.editar`, `maquinas.desconectar`, `maquinas.atualizar_ia`, `maquinas.escolher_do_bot`, `maquinas.definir_bots`, `maquinas.rodar_desta_vez`, `maquinas.instalar_ssh`, `maquinas.confiar_ssh`, `maquinas.cancelar_ssh`, `nuvem.criar_maquina`, `nuvem.excluir_maquina`, `nuvem.dormir`, `nuvem.acordar`, `nuvem.dormir_apos`, `computador.operar`, `computador.trocar_lugar`, `computador.operar_do_bot`, `navegador.operar`, `navegador.apagar_tarefa`, `seu_computador.tirar_app`, `seu_chrome.conectar`, `seu_chrome.usar`, `seu_chrome.desconectar`
 - **NOD-397** (Onda 5: conversa, salas, voz e preferências): `bots.mudar_voz`, `conversas.reagir`, `conversas.desfazer_turno`, `conversas.parar`, `conversas.parar_tudo`, `conversas.nova_sessao`, `conversas.definir_pasta`, `conversas.criar_pasta`, `conversas.tirar_pasta`, `turnos.retomar_decisao`, `turnos.cancelar`, `turnos.retomar`, `incidentes.dispensar`, `modo.contestar`, `salas.criar`, `salas.adicionar_membro`, `salas.parar`, `trabalhos.renomear`, `trabalhos.parar`, `trabalhos.encerrar`, `trabalhos.depois`, `trabalhos.fazer_aqui`, `voz.ligar`, `voz.encerrar`, `voz.continuar`, `voz.apagar_falas`, `voz.avaliar`, `preferencias.salvar`, `tarefas.criar`, `tarefas.enviar`, `tarefas.resolver`, `tarefas.reabrir`, `tarefas.arquivar`, `tarefas.desarquivar`, `tarefas.renomear`
 - **NOD-400** (Onda 4b: contas de IA): `bots.decidir_troca_de_ia`, `contas_ia.ordenar`, `contas_ia.mudar_modo`, `contas_ia.editar`, `contas_ia.sair`, `contas_ia.remover`, `contas_ia.seguir`, `contas_ia.tentar_de_novo`, `contas_ia.entrar`, `contas_ia.codigo_do_login`, `contas_ia.cancelar_login`, `contas_ia.trocar_executor`

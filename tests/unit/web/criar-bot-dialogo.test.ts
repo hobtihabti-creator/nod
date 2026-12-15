@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { FORMAS_DO_SELETOR, NOME_MAX, ORDEM_DAS_CORES, criarMemoriaDaAparencia, emLinhas, htmlCoresDoDialogo, htmlDialogoCriarBot, htmlFormasDoDialogo, nomeDoBotValido, sortearAparencia } from "../../../web/telas/criar-bot.ts";
+import { ERRO_AO_CRIAR, erroDoDialogoCriarBot, FORMAS_DO_SELETOR, NOME_MAX, ORDEM_DAS_CORES, criarMemoriaDaAparencia, emLinhas, htmlCoresDoDialogo, htmlDialogoCriarBot, htmlFormasDoDialogo, nomeDoBotValido, sortearAparencia } from "../../../web/telas/criar-bot.ts";
+import { ErroApi } from "../../../web/lib/erro-api.ts";
 import { ACOES_DA_PALETA } from "../../../web/lib/paleta.ts";
 
 /** Spec do botão + (telas 1 a 5): o diálogo "Criar novo bot" — as partes puras e a ligação no main.ts. */
@@ -122,5 +123,13 @@ describe("ligação no app", () => {
   it("a paleta ⌘K tem 'Novo bot' e 'Novo chat em grupo'", () => {
     expect(ACOES_DA_PALETA.find((a) => a.id === "novo-bot")?.titulo).toBe("Novo bot");
     expect(ACOES_DA_PALETA.find((a) => a.id === "nova-sala")?.titulo).toBe("Novo chat em grupo");
+  });
+
+  it("exibe recusa 4xx clara (ex.: 403 nao_permitido) e mantém fallback em erro transitório", () => {
+    expect(erroDoDialogoCriarBot(new ErroApi(403, "nao_permitido", "Você não tem permissão para fazer isso."))).toBe(
+      "Você não tem permissão para fazer isso.",
+    );
+    expect(erroDoDialogoCriarBot(new ErroApi(500, "falha_interna", "Erro interno"))).toBe(ERRO_AO_CRIAR);
+    expect(erroDoDialogoCriarBot(new Error("rede"))).toBe(ERRO_AO_CRIAR);
   });
 });

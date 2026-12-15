@@ -1,5 +1,7 @@
 import { contasIaMemoria, estadoContasIaMemoria, type EstadoContasIaMemoria } from "./contas-ia-memoria.ts";
 import { slackEmMemoria } from "./slack-memoria.ts";
+import { SEGURANCA_PADRAO, type SegurancaWorkspace } from "../../src/domain/workspace-seguranca.ts";
+import type { Papel } from "../../src/domain/workspace-time.ts";
 import type { AppLiberadoDoBot } from "../../src/repositories/seu-computador.repo.ts";
 import type { CondicaoDaVolta } from "../../src/contracts/quadro-execucoes.ts";
 import type { NivelDeFerramenta, RegraRevisor, TetoModo } from "../../src/contracts/ajustes-aprovacao.ts";
@@ -11,7 +13,7 @@ import type { ConfigGithubApp } from "../../src/repositories/github-app.repo.ts"
 import type { AnexoDaConversa, MimeAnexo, RecusasMidia } from "../../src/contracts/anexo.ts";
 import type { LinhaOnboarding } from "../../src/repositories/onboarding.repo.ts";
 import type { MaquinaSsh } from "../../src/repositories/maquinas-ssh.repo.ts";
-import type { ComposicaoRaioX, ExecucaoRaioX, Preferencias } from "../../src/contracts/raio-x.ts";
+import { EXPERIMENTOS_DESLIGADOS, type ComposicaoRaioX, type ExecucaoRaioX, type Preferencias } from "../../src/contracts/raio-x.ts";
 import type { CatalogoDeComandos } from "../../src/contracts/comandos.ts";
 import type { UsoDoPlano } from "../../src/contracts/uso-do-plano.ts";
 import { ESTADO_MAX_BYTES_ARTEFATO, type Artefato, type EstadoArtefato, type VersaoArtefato } from "../../src/contracts/artefato.ts";
@@ -1410,6 +1412,23 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
       };
     })(),
 
+    // XUM-45 (0203): a vigia de PR é Postgres (prs-vigiados.repo.ts); em memória, nenhuma ativa e o resto não existe.
+    prsVigiados: {
+      vigiar: soNoPostgres,
+      ativasDoAlvo: async () => [],
+      semAcessoDesde: async () => false,
+      ultimoTurno: async () => null,
+      acordarVoltaComTexto: soNoPostgres,
+      ativas: async () => [],
+      buscarTravado: async () => null,
+      gravarLeitura: soNoPostgres,
+      definirNovidades: soNoPostgres,
+      encerrar: soNoPostgres,
+      pararDoAlvo: async () => [],
+      encerrarDoTrabalho: async () => 0,
+      encerrarPeloParar: async () => 0,
+    },
+
     // definido em 2026-10-15 (NOD-277): a espera da cota é leitura SQL (esperas-da-cota.repo.ts); em memória, nenhuma.
     esperasDaCota: {
       async doTrabalhos() {
@@ -1865,6 +1884,7 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
       marcarVoltaPorEvento: soNoPostgres,
       voltasPorEventoPendentes: async () => [],
       acordarVolta: soNoPostgres,
+      marcarVoltaPorFato: soNoPostgres,
       async despertarDoTurno(id: string) {
         return despertares.get(id) ?? null;
       },
@@ -1890,6 +1910,7 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
       async levarTasksDoBot(p) {
         const ids: string[] = [];
         for (const t of tasksNaIa(p.agenteId, p.iaDe)) {
+          if (p.trabalhoId && t.trabalhoId !== p.trabalhoId) continue;
           const daCota = t.entradaTexto.startsWith(ENTRADA_DA_VOLTA_DA_COTA);
           Object.assign(t, { harness: p.harness, modelo: p.modelo, ...(daCota ? { acordarEm: null, entradaTexto: entradaLevadaComPedido(t.entradaTexto, p.entradaDaVolta) } : {}) });
           ids.push(t.id);
@@ -3934,7 +3955,13 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
           return atual();
         },
         async gravar(p) {
-          const nova = { ...atual(), ...(p.modoDev !== undefined ? { modoDev: p.modoDev } : {}), ...(p.usoDoMac !== undefined ? { usoDoMac: p.usoDoMac } : {}), ...(p.ordemIas !== undefined ? { ordemIas: p.ordemIas } : {}) };
+          const nova = {
+            ...atual(),
+            ...(p.modoDev !== undefined ? { modoDev: p.modoDev } : {}),
+            ...(p.usoDoMac !== undefined ? { usoDoMac: p.usoDoMac } : {}),
+            ...(p.ordemIas !== undefined ? { ordemIas: p.ordemIas } : {}),
+            ...(p.experimentos !== undefined ? { experimentos: { ...EXPERIMENTOS_DESLIGADOS, ...atual().experimentos, ...p.experimentos } } : {}),
+          };
           b.preferencias.set(chave, nova);
           return nova;
         },
@@ -4378,6 +4405,9 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
     },
     quadros: {
       buscar: async () => null,
+      // ADR-203 (0197): seguir a tarefa é do Postgres; sem nível gravado, vale o padrão.
+      seguidores: async () => ({}),
+      seguir: soNoPostgres,
       buscarTravado: async () => null,
       doAgente: async () => null,
       vinculadosAo: async () => [],
@@ -4480,11 +4510,15 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
       avisoGithub: async () => null,
       definirAvisoGithub: soNoPostgres,
     },
+    // ADR-203 (0199): os despertadores são do Postgres (tests/integration/tarefa-aberta-extras.test.ts).
+    autonomia: ((cad = new Map<string, unknown>()) => ({ cadencia: async (id: string) => cad.get(id) ?? null, definirCadencia: async (id: string, c: unknown) => { cad.set(id, c); }, recontar: async () => {}, contarDesde: async () => 0, ultimosResultados: async () => [], fechadosAVista: async () => [], dispensarBalanco: async () => false, totaisEntre: async (_id: string, ps: readonly unknown[]) => ps.map(() => ({ sozinha: 0, conferida: 0, corrigida: 0, falhou: 0 })), ultimoDaTarefa: async () => null, registrar: soNoPostgres, corrigir: soNoPostgres, somar: soNoPostgres, periodo: async () => null, periodoQueComecaEm: async () => null, casos: async () => [], decidiuNaTarefa: async () => false }))(),
+    quadroDespertadores: { criar: soNoPostgres, daTarefa: async () => [], buscar: async () => null, vencidos: async () => [], disparou: soNoPostgres, conferiu: soNoPostgres, pausar: soNoPostgres, apagar: soNoPostgres },
     // NOD-417 (0138): os comentários das tarefas são do Postgres (tests/integration/quadro-comentarios.test.ts).
     quadroComentarios: {
       inserir: soNoPostgres, // a recusa (nao_e_comigo) grava o motivo aqui: só no Postgres
       registrarTurnos: async () => {},
       daTarefa: async () => [],
+      resolver: soNoPostgres, // ADR-203: resolver a thread é do Postgres
       temDeOutroNoQuadro: async () => false,
       pedidoAbertoNaTarefa: async () => false,
       turnoNaFila: async () => null,
@@ -4638,11 +4672,42 @@ function reposSobre(b: BancoMemoria, escopo: Escopo): Repos {
     },
     // ADR-197 (0187): os apps do computador da pessoa por bot, num Map por banco de mentira.
     seuComputadorApps: seuComputadorEmMemoria(b, escopo),
+    seuChrome: reposSoNoPostgres("seuChrome"),
     // ADR-200 (0189): o app do Slack de cada bot, as threads, o dedupe e o acesso.
     slack: slackEmMemoria(b, escopo),
+    // ADA-319 (0207): políticas de segurança do workspace e papel em memória.
+    segurancaWorkspace: segurancaEmMemoria(b, escopo),
   } satisfies Repos;
 
   return repos;
+}
+
+const SEGURANCA_EM_MEMORIA = new WeakMap<object, { politicas: Map<string, SegurancaWorkspace>; papeis: Map<string, Papel> }>();
+function segurancaEstado(b: object) {
+  let st = SEGURANCA_EM_MEMORIA.get(b);
+  if (!st) {
+    st = { politicas: new Map(), papeis: new Map() };
+    SEGURANCA_EM_MEMORIA.set(b, st);
+  }
+  return st;
+}
+export function definirSegurancaEmMemoria(b: BancoMemoria, tenantId: string, politica: Partial<SegurancaWorkspace>): void {
+  const st = segurancaEstado(b);
+  const atual = st.politicas.get(tenantId) ?? SEGURANCA_PADRAO;
+  st.politicas.set(tenantId, { ...atual, ...politica });
+}
+export function definirPapelEmMemoria(b: BancoMemoria, escopo: Escopo, papel: Papel | null): void {
+  const st = segurancaEstado(b);
+  const k = `${escopo.tenantId}:${escopo.pessoaId}`;
+  if (papel === null) st.papeis.delete(k);
+  else st.papeis.set(k, papel);
+}
+function segurancaEmMemoria(b: object, escopo: Escopo): Repos["segurancaWorkspace"] {
+  const st = segurancaEstado(b);
+  return {
+    buscar: async () => st.politicas.get(escopo.tenantId) ?? SEGURANCA_PADRAO,
+    papelAtual: async () => st.papeis.get(`${escopo.tenantId}:${escopo.pessoaId}`) ?? null,
+  };
 }
 
 /** ADR-197: os apps liberados por bot (chave tenant:dono:bot:plataforma:app). */
@@ -4672,7 +4737,7 @@ function seuComputadorEmMemoria(b: object, escopo: Escopo): Repos["seuComputador
 /** ADR-166: Ajustes > Aprovações em memória, um conjunto por banco de mentira. */
 const AJUSTES_EM_MEMORIA = new WeakMap<object, { regras: RegraRevisor[]; niveis: (NivelDeFerramenta & { ownerId: string })[]; tetos: { ownerId: string; teto: TetoModo }[] }>();
 /** Repo que só existe no Postgres: qualquer chamada em memória é erro do teste, nunca um vazio silencioso. */
-function reposSoNoPostgres<K extends "vmsDoNod" | "vezNaSala" | "memoriaDeTime" | "passkeys" | "cofreLogins" | "cofre">(nome: K): Repos[K] {
+function reposSoNoPostgres<K extends "vmsDoNod" | "vezNaSala" | "memoriaDeTime" | "passkeys" | "cofreLogins" | "cofre" | "seuChrome">(nome: K): Repos[K] {
   return new Proxy({}, { get: (_, m) => () => { throw new Error(`${nome}.${String(m)} só existe no Postgres`); } }) as Repos[K];
 }
 

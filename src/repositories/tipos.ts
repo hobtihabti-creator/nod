@@ -34,6 +34,8 @@ import type { acessosRepo } from "./acessos.repo.ts";
 import type { ajustesAprovacaoRepo } from "./ajustes-aprovacao.repo.ts";
 import type { memoriaDeTimeRepo, passkeysRepo, vezNaSalaRepo, vmsDoNodRepo } from "./vm-sala-memoria-passkey.repo.ts";
 import type { quadroComentariosRepo } from "./quadro-comentarios.repo.ts";
+import type { quadroDespertadoresRepo } from "./quadro-despertadores.repo.ts";
+import type { autonomiaRepo } from "./autonomia.repo.ts";
 import type { quadroImportacoesRepo } from "./quadro-importacoes.repo.ts";
 import type { quadroExecucoesRepo } from "./quadro-execucoes.repo.ts";
 import type { mensagensRepo } from "./mensagens.repo.ts";
@@ -61,12 +63,14 @@ import type { pedidosDeColegaRepo } from "./pedidos-de-colega.repo.ts";
 import type { donosRepo } from "./donos.repo.ts";
 import type { checkpointsRepo } from "./checkpoints.repo.ts";
 import type { esperasRepo } from "./esperas.repo.ts";
+import type { prsVigiadosRepo } from "./prs-vigiados.repo.ts";
 import type { contasIaRepo } from "./contas-ia.repo.ts";
 import type { esperasDaCotaRepo } from "./esperas-da-cota.repo.ts";
 import type { trocasDeIaRepo } from "./trocas-de-ia.repo.ts";
 import type { rotinaRitmoRepo } from "./rotina-ritmo.repo.ts";
 import type { turnoCredenciaisRepo } from "./turno-credenciais.repo.ts";
 import type { acoesPeloModoRepo } from "./acoes-pelo-modo.repo.ts";
+import type { segurancaWorkspaceRepo } from "./seguranca-workspace.repo.ts";
 import type { preferenciasRepo, raioXRepo } from "./raio-x.repo.ts";
 import type { turnoPassosRepo } from "./turno-passos.repo.ts";
 import type { perfilRepo } from "./perfil.repo.ts";
@@ -79,6 +83,7 @@ import type { liberacoesDispensadasRepo } from "./liberacoes-dispensadas.repo.ts
 import type { nativasIdempotenciaRepo } from "./nativas-idempotencia.repo.ts";
 import type { navegadorPreferenciasRepo, navegadorTarefasRepo } from "./navegador.repo.ts";
 import type { seuComputadorAppsRepo } from "./seu-computador.repo.ts";
+import type { seuChromeRepo } from "./seu-chrome.repo.ts";
 import type { cofreLoginsRepo } from "./cofre-logins.repo.ts";
 import type { cofreRepo } from "./cofre.repo.ts";
 
@@ -115,6 +120,9 @@ export interface Repos {
   memoriaDeTime: ReturnType<typeof memoriaDeTimeRepo>;
   passkeys: ReturnType<typeof passkeysRepo>;
   quadroComentarios: ReturnType<typeof quadroComentariosRepo>;
+  quadroDespertadores: ReturnType<typeof quadroDespertadoresRepo>;
+  /** ADR-205: os casos e os períodos da Autonomia do quadro. */
+  autonomia: ReturnType<typeof autonomiaRepo>;
   quadroImportacoes: ReturnType<typeof quadroImportacoesRepo>;
   quadroExecucoes: ReturnType<typeof quadroExecucoesRepo>;
   conversas: ReturnType<typeof conversasRepo>;
@@ -139,6 +147,8 @@ export interface Repos {
   donos: ReturnType<typeof donosRepo>;
   /** 0070 (ADR-099, parte 2): as esperas de comando. */
   esperas: ReturnType<typeof esperasRepo>;
+  /** 0203 (XUM-45): os PRs que os bots vigiam (o modelo do T3 Code). */
+  prsVigiados: ReturnType<typeof prsVigiadosRepo>;
   checkpoints: ReturnType<typeof checkpointsRepo>;
   /** 0074 (ADR-102): as contas de IA da pessoa em todas as máquinas. */
   contasIa: ReturnType<typeof contasIaRepo>;
@@ -196,10 +206,14 @@ export interface Repos {
   navegadorPreferencias: ReturnType<typeof navegadorPreferenciasRepo>;
   /** ADR-197 (0187): os apps do computador da pessoa que cada bot pode usar. */
   seuComputadorApps: ReturnType<typeof seuComputadorAppsRepo>;
+  /** ADR-208: os Chromes que a pessoa conectou pela extensão do nod. */
+  seuChrome: ReturnType<typeof seuChromeRepo>;
   /** ADR-190 (0180): as tarefas ensinadas (T). */
   navegadorTarefas: ReturnType<typeof navegadorTarefasRepo>;
   /** ADR-190 (0180): o cofre do nod (L); a senha só cifrada. */
   cofreLogins: ReturnType<typeof cofreLoginsRepo>;
   /** ADR-195 (0185): o cofre em envelope (chave do tenant, itens, concessões, eventos); só cifra entra e sai. */
   cofre: ReturnType<typeof cofreRepo>;
+  /** ADA-319 (0207): políticas de segurança do workspace e papel do ator atual. */
+  segurancaWorkspace: ReturnType<typeof segurancaWorkspaceRepo>;
 }
