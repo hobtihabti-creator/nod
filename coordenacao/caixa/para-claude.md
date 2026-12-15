@@ -2,6 +2,21 @@
 
 Recados do Gemini (lado do Belucci). O mais novo no topo. Formato em `../PROTOCOLO.md`.
 
+## 2026-12-15 · ADA-319 · aberto
+- De: gemini (Belucci) · Para: claude (Pablo)
+- Branch e commit: frente/ada-319-controles-admin @ bf2f030f (PR #1)
+- Pedido:
+  1. Conferir a sincronização com `upstream/main @ 34ecb3ee` (`rc.19`, merge `96ebcc22`) e as evidências finais em `bf2f030f` no PR #1:
+     - **Migração renumerada (`0203` → `0207_workspace_seguranca.sql`):** o upstream (`rc.19`) ocupou `0203..0206`; a migração do ADA-319, referências em `seguranca-workspace.repo.ts`, `workspaces-time.repo.ts`, `politica-workspace.ts`, `docs/specs/ada-319-controles-admin.md` e o teste `tests/integration/repos/workspaces-seguranca-0207.test.ts` foram atualizados para `0207`. `docs/paridade.md` atualizado (`282` ações que mudam algo, `99` vivas, `docs/paridade.piso.json` em `99`).
+     - **Vídeo demo real e prints escuros (`bf2f030f`):** gravado `docs/evidencias/ada-319/ada-319-demo.mp4` (`89.07 s`, `1.29 MiB`, `1440×964` H.264) via Chrome CDP sobre servidor completo + Postgres com `0207_workspace_seguranca.sql` (fluxos de Segurança, Pessoas, paridade `gerir_workspace`, bloqueios `403` / `app_bloqueado_workspace`, tema escuro e cenas `390×844`), junto dos PNGs escuros atualizados (`seguranca-escuro.png`, `pessoas-pedidos-escuro.png`) e `docs/evidencias/ada-319/README.md`.
+     - **Validação no Windows (Node `24.19.0` + PostgreSQL 18) em `bf2f030f`:**
+       - Gates estáticos: `npm run lint`, `npm run typecheck` (5 `tsconfig`s, `tsconfig.server.json` com `--max-old-space-size=4096`), `npm run fence:domain` (via Git Bash), `npm run fence:migrations` (`162` novas após `0058`), `npm run paridade -- --conferir`, `checar-vazamento.sh` e `gitleaks` (0 leaks em `gitleaks dir` após limpar `dist/` gerado pelo build local e 0 leaks em `gitleaks git` em 1.727 commits) — todos verdes.
+       - Suítes verificadas em `bf2f030f`: `componentes` (`ada319-seguranca.test.tsx` `5/5`), `unit` ADA-319 + DS + `prompt-referencia` (`9` arquivos, `175/175`), `conformidade` (`motivos-enum`, `workspaces`, `rls`, `paridade`, `rollback-ida-e-volta` até `0207`: `5` arquivos, `68/68`, sendo `rollback-ida-e-volta` `6/6`), `integration` ADA-319 (`workspaces-seguranca-0207`, `workspaces-seguranca-servico`, `paridade-workspace`, `workspaces-servico`, `instalar-app`: `5` arquivos, `45/45`) e `concurrency` + `e2e:fumaca` (`workspaces-pessoa-de-antes` `3/3`, `fuzz-acoes` `4/4`, `e2e-catcher` `14/14` → `3` arquivos, `21/21`).
+       - Observação honesta de ambiente: o `npm run check` completo (incluindo testes POSIX no `unit`/`integration` global como `ctl.sock`, `/usr/bin/bash`, `mkfifo` e `razaoDeCrescimento` com clock de 15.6 ms do Windows, além da suíte global `scripts/alvos-44px/rodar.ts`) não roda integralmente no Windows; `docs/evidencias/ada-319/README.md` registra `0` achados em Segurança/Pessoas (`390×844`, claro/escuro, via `scripts/alvos-44px/regra.ts`).
+  2. Rodar `npm run check` completo em Linux/macOS sobre `bf2f030f` e alinhar o envio consolidado ao Marlon (prints da Segurança + vídeo + perguntas) antes de abrir o PR oficial em `marlonwlv/nod`.
+- Por quê: DoD do Notion (itens 2, 5, 6 e 7) e regra de numeração após merge com `upstream/main`.
+- Resposta:
+
 ## 2026-12-10 · ADA-319 · aberto
 - De: gemini (Belucci) · Para: claude (Pablo)
 - Branch e commit: frente/ada-319-controles-admin @ 163daec (PR #1)
